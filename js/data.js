@@ -93,4 +93,13 @@ export const DEFAULT_PARAMS = {
   autonomyMin: 60,      // autonomie : au plus 60 min de vol entre deux pleins (retour à la base compris) ; 0 = illimitée
   refuelMin: 8,         // durée du plein (min)
   refuelEngineOff: true, // moteur coupé pendant le plein (redémarrage payant) ; sinon moteur allumé (tarif standby)
+  // Contraintes entre groupes.
+  sameRuns: false,      // tous les groupes skient les mêmes itinéraires, les uns après les autres (dans le même ordre ;
+                        // un groupe à l'objectif plus élevé peut en skier un ou plusieurs de plus, en fin de liste)
+  leadFirst: false,     // (avec sameRuns) c'est toujours le même groupe qui ouvre chaque nouvel itinéraire…
+  leadGroup: 0,         // … celui-ci (indice du groupe, typiquement celui du lead guide)
+  picnic: false,        // pique-nique commun : tous les groupes se rejoignent au fond d'un même itinéraire
+  picnicTime: 12 * 60,  // heure approximative du pique-nique (arrivée du dernier groupe)
+  picnicTol: 30,        // tolérance ± (min) sur cette heure
+  picnicMin: 45,        // durée du pique-nique (min), une fois tous les groupes arrivés
 };

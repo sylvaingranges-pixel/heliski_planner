@@ -9,7 +9,8 @@
 // Plan = solution du recuit sur la suite : seq[g] = descentes à venir du groupe g (hors descente en cours / imposée).
 // Stabilité : chaque modification du plan précédent coûte params.changePenalty (CHF) dans l'objectif ; un nouveau plan
 // n'est retenu que s'il fait gagner davantage.
-import { buildInstance, decode, buildSchedule, flightTime, refuelParams, BASE } from './model.js';
+import { buildInstance, decode, buildSchedule, flightTime, refuelParams, picnicParams, BASE } from './model.js';
+import { shapeSol } from './solver.js';
 // Destination fermée en cours de vol (itinéraire retiré, vu depuis l'hélico) : le groupe à bord est replanifié depuis la
 // position actuelle de l'hélico (instantané « carry »), et la nouvelle destination est saisie d'office (redirectCarry).
 
@@ -37,7 +38,7 @@ export function newDay({ dataset, params, groups, open, sol, cost = null, mode =
     params: { ...params, changePenalty: params.changePenalty ?? DEFAULT_CHANGE_PENALTY },
     groups: groups.map(g => ({ name: g.name, target: g.target })),
     open: [...open],
-    plan: { seq: sol.seq.map(q => q.slice()), prio: (sol.prio ?? new Array(G).fill(0)).slice(), lambda: sol.lambda ?? 1, urgency: sol.urgency ?? 1, fuelGain: sol.fuelGain ?? 10 },
+    plan: planCopy(sol, G),
     plan0: { seq: sol.seq.map(q => q.slice()), cost },
     events: [],
     forced: new Array(G).fill(-1),           // descente suivante imposée par le pilote
@@ -49,6 +50,15 @@ export function newDay({ dataset, params, groups, open, sol, cost = null, mode =
     sim: { t: simStart ?? params.dayStart, speed: 10, paused: true },
     dataset: dataset?.isBase ? 'base' : null,
   };
+}
+
+/** Copie d'une solution (plan) : séquences, poids du décodeur, liste commune (mêmes itinéraires), pique-nique. */
+export function planCopy(sol, G = sol.seq.length) {
+  const out = { seq: sol.seq.map(q => q.slice()), prio: (sol.prio ?? new Array(G).fill(0)).slice(), lambda: sol.lambda ?? 1, urgency: sol.urgency ?? 1, fuelGain: sol.fuelGain ?? 10 };
+  if (sol.common) out.common = sol.common.slice();
+  if (sol.pkRun != null) { out.pkRun = sol.pkRun; out.pkPos = (sol.pkPos ?? []).slice(); }
+  if (sol.pkGain != null) out.pkGain = sol.pkGain;
+  return out;
 }
 
 /** Ajoute un événement (horodaté en minutes depuis minuit) ; effets de bord sur les réglages, mémorisés pour l'annulation. */
@@ -400,9 +410,38 @@ export function opsSnapshot(day, dataset, geo, now, ref = null) {
     if (f >= 0 && !g.done && !g.noMore && times <= (day.forcedRep?.[i] ?? 0) && geo.open[f]) g.next = f;
   });
   const targets = day.groups.map((g, i) => (groups[i].noMore ? Math.min(g.target, groups[i].vert) : g.target));
+  // Mêmes itinéraires : ordre dans lequel les itinéraires ont été ouverts (1re dépose, ou vol chargé en cours) ; chaque
+  // groupe a encore à faire ceux ouverts après le dernier qu'il a skié (backlog) ; ils ne reviennent plus dans la liste
+  // commune (used).
+  let used = null;
+  if (p.sameRuns) {
+    used = [];
+    for (const e of day.events) if (e.type === 'drop' && e.run >= 0 && !used.includes(e.run)) used.push(e.run);
+    if (st.heli.onboard >= 0 && st.heli.dest >= 0 && !used.includes(st.heli.dest)) used.push(st.heli.dest);
+    groups.forEach((g) => {
+      if (g.done || g.noMore) return;
+      let last = -1;
+      for (const r of g.skied) last = Math.max(last, used.indexOf(r));
+      g.backlog = used.slice(last + 1).filter(r => !g.skied.includes(r));
+    });
+  }
+  // Pique-nique (itinéraire du plan en cours) : groupes arrivés (dernière descente = celle du pique-nique, encore au fond
+  // ou en train de la skier) ; fait dès qu'un groupe en est reparti.
+  let picnic = null;
+  if (picnicParams(p)) {
+    const run = day.plan?.pkRun ?? -1, arrived = groups.map(() => null);
+    let done = false;
+    if (run >= 0) groups.forEach((g, k) => {
+      const i = g.skied.lastIndexOf(run);
+      if (i < 0) return;
+      if (i < g.skied.length - 1 || g.loc !== 1 + R + run || g.done) { done = true; return; }
+      if (!g.noMore) arrived[k] = g.ready;
+    });
+    picnic = done ? { done: true, run, arrived: [] } : { done: false, run: arrived.some(a => a != null) ? run : -1, arrived };
+  }
   return {
     dataset, params: { ...p }, groups: day.groups.map((g, i) => ({ name: g.name, target: targets[i] })),
-    available: day.open, extraPts, start: { now, heli, groups, occ }, ref,
+    available: day.open, extraPts, start: { now, heli, groups, occ, ...(used ? { used } : {}), ...(picnic ? { picnic } : {}) }, ref,
   };
 }
 
@@ -411,9 +450,10 @@ export function buildOpsInstance(snap) {
   const inst = buildInstance(snap.dataset, snap.params, snap.groups, snap.available, snap.extraPts);
   const R = inst.R;
   inst.start = {
-    now: snap.start.now, heli: snap.start.heli, occ: snap.start.occ,
+    now: snap.start.now, heli: snap.start.heli, occ: snap.start.occ, picnic: snap.start.picnic ?? null,
     groups: snap.start.groups.map(g => { const sk = new Uint8Array(R); for (const r of g.skied) sk[r] = 1; return { ...g, skied: sk }; }),
   };
+  if (snap.start.used) { inst.start.used = new Uint8Array(R); for (const r of snap.start.used) inst.start.used[r] = 1; }
   inst.active = inst.start.groups.map((g, i) => (g.done || g.noMore ? -1 : i)).filter(i => i >= 0);
   inst.ref = snap.ref ?? null;
   return inst;
@@ -430,7 +470,13 @@ export function adaptPlan(sol, inst) {
     return out;
   });
   const prio = Array.from({ length: G }, (_, g) => sol.prio?.[g] ?? 0);
-  return { seq, prio, lambda: sol.lambda ?? 1, urgency: sol.urgency ?? 1, fuelGain: sol.fuelGain ?? 10 };
+  const out = { seq, prio, lambda: sol.lambda ?? 1, urgency: sol.urgency ?? 1, fuelGain: sol.fuelGain ?? 10 };
+  if (sol.pkGain != null) out.pkGain = sol.pkGain;
+  // Mêmes itinéraires : liste commune sans les itinéraires déjà ouverts ni fermés ; séquences recalculées.
+  if (sol.common) out.common = sol.common.filter(r => r < R && inst.open[r] && !st.used?.[r]);
+  if (sol.pkRun != null) { out.pkRun = sol.pkRun; out.pkPos = (sol.pkPos ?? []).slice(); }
+  if (out.pkRun >= 0 && !inst.open[out.pkRun] && !(st.picnic?.run >= 0)) out.pkRun = -1;   // itinéraire du pique-nique fermé
+  return shapeSol(inst, out);
 }
 
 /**
@@ -677,6 +723,9 @@ export function planAlerts(day, view) {
   if (d.stopLate > 1e-6) out.push(`passage base en retard de ${Math.round(d.stopLate)} min`);
   if (d.visitLate > 1e-6) out.push(`passage base d’un groupe en retard de ${Math.round(d.visitLate)} min`);
   if (d.closed) out.push('descente fermée dans le plan');
+  if (d.pkLate > 1e-6) out.push(`pique-nique en retard de ${Math.round(d.pkLate)} min sur la fenêtre`);
+  if (d.pkMiss) out.push(`${d.pkMiss} groupe${d.pkMiss > 1 ? 's' : ''} absent${d.pkMiss > 1 ? 's' : ''} du pique-nique`);
+  if (d.leadViol) out.push(`itinéraire ouvert par un autre groupe que le groupe de tête (${d.leadViol})`);
   const rf = refuelParams(p);
   if (rf && d.fuelOver > 1e-6) out.push(`autonomie dépassée : plus de ${rf.max} min de vol sans plein (${Math.round(d.fuelOver)} min de trop)`);
   return out;
