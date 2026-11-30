@@ -1,4 +1,4 @@
-// Coût de l'archive d'élite (variantes) dans le recuit, sur le jeu de base.
+// Coût de l'archive d'élite (variantes) dans le recuit, sur l'ancien jeu Le Châble (fixture de test, 50 descentes).
 // Même graine et même nombre d'itérations avec et sans archive : la trajectoire est identique (l'archive ne tire aucun
 // nombre aléatoire), l'écart de temps est donc le coût propre de l'archive, sans le bruit d'un budget en temps.
 // Usage : node tools/bench_evals.mjs [itérations par départ] [répétitions]
@@ -7,7 +7,7 @@ import { DEFAULT_GROUPS, DEFAULT_PARAMS } from '../js/data.js';
 import { buildInstance } from '../js/model.js';
 import { solveSA } from '../js/solver.js';
 
-const base = JSON.parse(readFileSync(new URL('../data/base-dataset.json', import.meta.url)));
+const base = JSON.parse(readFileSync(new URL('../tests/fixtures/lechable-dataset.json', import.meta.url)));
 const groups = DEFAULT_GROUPS.map(g => ({ ...g, target: Math.round(g.packageM / g.days) }));
 const iterations = Number(process.argv[2] ?? 15000), reps = Number(process.argv[3] ?? 3);
 const ARCHIVE = { size: 10, minDist: 0.05, tol: 100, tolRel: 0.03 };

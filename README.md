@@ -25,12 +25,14 @@ le solveur) a été retirée. La branche `main` reste le banc d'essai des solveu
   (◀ ▶, flèches du clavier, liste, ou onglet *Comparaison*) ; *Démarrer la
   journée* part de la variante affichée. Écart de coût toléré (max(3 %, CHF 100)), nombre de variantes et poids
   descentes / planning se règlent dans l'onglet *Paramètres* (carte *Variantes*).
-- **Jeu de base fixe** : `data/base-dataset.json` (base de Le Châble, 50 descentes tracées sur le relief réel, graine 42).
-  Il est chargé au premier lancement, toujours identique, disponible hors ligne. Dans l'onglet *Itinéraires* → *Jeu de données* :
-  générer de nouvelles descentes, placer la base sur la carte, importer un JSON… puis **Revenir au jeu de base** d'un clic.
-  Le jeu modifié est mémorisé dans le navigateur ; le jeu de base n'est jamais modifié.
+- **Jeu de base : itinéraires HottiMap** : `data/base-dataset.json`, les 450 itinéraires de descente du dépôt
+  [HottiMap](https://github.com/sylvaingranges-pixel/hottimap) (Kaçkar, 9 secteurs), base fixe en **40.9530456, 41.0978455**
+  (1 201 m). Il est chargé au premier lancement, toujours identique, disponible hors ligne. Plus aucune génération
+  automatique de descentes. Dans l'onglet *Itinéraires* : importer un autre jeu JSON, puis **Revenir au jeu de base** d'un
+  clic. Le jeu importé est mémorisé dans le navigateur ; le jeu de base n'est jamais modifié.
 - **Descentes du jour** : sous-ensemble des descentes réalisables aujourd'hui. Sur la carte, mode *Sélection d'itinéraires*
-  (clic, rectangle ou lasso) ; dans l'onglet *Itinéraires*, filtres altitude du sommet / du fond, dénivelé min., difficulté.
+  (clic, rectangle ou lasso) ; dans l'onglet *Itinéraires*, filtres altitude du sommet / du fond, dénivelé min., difficulté,
+  secteur HottiMap.
 - **Onglets** : *Planification* (résolution, descentes du jour, groupes, journée : horaires et attente des clients),
   *Itinéraires* (jeu de descentes, filtres, import / export), *Paramètres* (paramètres de base de l'hélicoptère :
   tarifs vol / standby, démarrage moteur, standby max, chargement / déchargement, vitesse, montée, décollage + approche,
@@ -66,7 +68,7 @@ le solveur) a été retirée. La branche `main` reste le banc d'essai des solveu
   - Vérifiées par le vérificateur indépendant ; en exploitation, la suite de la journée les respecte aussi (itinéraires
     déjà ouverts que les groupes en retard doivent encore skier, groupe de tête, groupes déjà arrivés au pique-nique ;
     le pique-nique est considéré fait dès qu'un groupe en est reparti).
-  - **À savoir** (jeu de base, 4 groupes, un seul hélico) : quand les groupes se suivent, l'hélico fait un tour de
+  - **À savoir** (ancien jeu de Le Châble, 4 groupes, un seul hélico) : quand les groupes se suivent, l'hélico fait un tour de
     4 rotations (~70 min) pendant qu'un groupe skie ~25 min ; chaque groupe attend donc ~40 min au fond, au-delà de
     l'attente max par défaut (20 min). Avec *mêmes itinéraires* seuls, l'optimisation s'en sort en échelonnant les
     départs du matin (attente à la base, non limitée) : faisable, ~CHF 3 550 au lieu de ~3 400 (~3 850 avec groupe de
@@ -160,18 +162,39 @@ Tests : `npm test` (Node ≥ 20). Les modules MILP / NEOS (`js/milp.js`, `js/neo
 par l'interface ni mis en cache par le service worker ; ils restent dans le dépôt pour les tests (contrôle de l'heuristique
 contre le MILP) et pour rester alignés avec `main`.
 
-Régénérer le jeu de base (normalement inutile : il doit rester fixe) : `generateTerrainDataset(await loadDEM(DEFAULT_ORIGIN, 15), { seed: 42, nRuns: 50, radiusKm: 15 })`
-dans un navigateur (`js/terrain.js`).
+## Le jeu de base (itinéraires HottiMap)
 
-## Le jeu de base
+Source : `public/data/runs.geojson` du dépôt HottiMap (import KML + analyse MNT de HottiMap). Réimport, par exemple
+après des changements dans HottiMap :
 
-**Carte** : fond [OpenTopoMap](https://opentopomap.org). **Descentes génériques sur le relief réel** : le modèle numérique
-de terrain (tuiles *Terrarium*, AWS Open Data, ~25 m) est téléchargé autour de la base ; les sommets sont des points
-hauts locaux entre 2 300 et 3 800 m, et chaque descente est tracée pas à pas dans la pente (pente plafonnée, virages
-limités) jusqu'à un dénivelé cible de 600–1 400 m ou jusqu'à 1 500 m d'altitude. Les altitudes réelles entrent dans
-les temps de vol (montée). Base par défaut : Le Châble (VS, 828 m), modifiable (lat/lon ou « Placer la base sur la carte »).
-Le jeu de base est figé dans le dépôt (pas de téléchargement du relief au lancement). Pour un nouveau jeu sur le relief
-réel, une connexion est nécessaire ; sans connexion, repli sur un jeu synthétique.
+```
+git clone https://github.com/sylvaingranges-pixel/hottimap ../hottimap
+node tools/import_hottimap.mjs ../hottimap/public/data/runs.geojson      # → data/base-dataset.json
+```
+
+Options : `--lat`, `--lon` (base, par défaut 40.9530456, 41.0978455), `--alt` (altitude de la base, 1 201 m : MNT
+Terrarium au zoom 12, même source que HottiMap), `--name`, `--out`. Le fichier `runs.geojson` est celui du dépôt : les
+modifications faites dans l'application HottiMap (base Netlify, `edited_at`) n'y figurent qu'une fois réexportées.
+
+Pour chaque itinéraire :
+- **tracé** : ligne principale (la plus longue, comme l'analyse MNT de HottiMap), orientée du haut vers le bas,
+  simplifiée à 15 m, en km locaux (x = est, y = nord, origine = base) ; les variantes secondaires ne sont pas reprises ;
+- **sommet / fond / dénivelé** : altitudes de l'analyse MNT de HottiMap (`elevation_top_m`, `elevation_bottom_m`) ;
+- **difficulté** : pente max. tenue sur ~40 m (HottiMap) — ≤ 33° facile, ≤ 40° moyen, au-delà difficile
+  (233 / 162 / 55 descentes) ;
+- **durée de ski** d'un groupe guidé, arrêts compris : dénivelé / (44 − 4 × difficulté) m/min, au moins longueur /
+  250 m/min (longs plats), au moins 3 min — à ajuster selon l'expérience du terrain ;
+- conservés pour l'affichage et les filtres : secteur, exposition, pentes max. et moyenne, longueur, identifiant HottiMap ;
+- ordre : par secteur puis par nom, codes D001 … D450.
+
+Les itinéraires s'étendent jusqu'à ~65 km de la base (médiane ~17 km) : choisir les **descentes du jour** (carte,
+filtres, secteurs) limite le calcul aux itinéraires réalistes du jour. Avec les 450 ouvertes et les paramètres par
+défaut, l'optimisation trouve un planning faisable (Rapide : ~CHF 2 850, 13 rotations, 1 plein) sur les secteurs
+proches de la base.
+
+**Carte** : fond [OpenTopoMap](https://opentopomap.org). Les altitudes entrent dans les temps de vol (montée).
+
+## Paramètres par défaut
 
 Temps de vol = 1 min + max(distance / 180 km/h, montée / 400 m/min).
 4 groupes (forfaits 10 000 m / 5 j, 12 000 m / 5 j, 15 000 m / 5 j, 10 000 m / 4 j → 2 000, 2 400, 3 000, 2 500 m/jour),
@@ -179,7 +202,7 @@ Temps de vol = 1 min + max(distance / 180 km/h, montée / 400 m/min).
 standby ≤ 5 min, attente des clients au fond ≤ 20 min, 9 h – 15 h, autonomie 60 min de vol (plein de 8 min, moteur coupé).
 L'hélico peut couper le moteur à chaque dépose / reprise (attente gratuite, redémarrage 100.–) : plus de vol d'attente ni de standby long.
 
-| Résultat sur le jeu de base (Node, même orchestration que le navigateur, 3 workers, moyenne de 10 calculs [min–max]) | Coût hélico |
+| Résultat sur l'ancien jeu de Le Châble (50 descentes générées, aujourd'hui fixture de test `tests/fixtures/lechable-dataset.json` ; Node, même orchestration que le navigateur, 3 workers, moyenne de 10 calculs [min–max]) | Coût hélico |
 |---|---|
 | Rapide, autonomie 60 min | ~CHF 3 400 [3 378–3 435] (14 rotations, 1 plein, 4 démarrages, retour vers 14 h 15) |
 | Moyen, autonomie 60 min | ~CHF 3 400 [3 378–3 435] |
@@ -189,7 +212,7 @@ L'hélico peut couper le moteur à chaque dépose / reprise (attente gratuite, r
 | Sans ravitaillement : Max | CHF 3 226 à chaque calcul |
 | Sans ravitaillement ni arrêt moteur à la dépose / reprise, Moyen | ~CHF 3 300 [3 270–3 320] (1 démarrage, ~7 min de standby) |
 
-La journée du jeu de base compte ~85 min de vol : avec une autonomie de 60 min, un plein est nécessaire (~CHF 150–200 :
+Sur ce jeu, la journée compte ~85 min de vol : avec une autonomie de 60 min, un plein est nécessaire (~CHF 150–200 :
 détour par la base, 8 min de plein, redémarrage).
 
 Constat : le coût étant facturé à la minute de vol, un second hélicoptère n'apportait presque rien au coût (mêmes
@@ -202,15 +225,17 @@ Les paramètres *Attente client (CHF/min)* et *Attente max au fond (min)* permet
 
 | Fichier | Rôle |
 |---|---|
-| `js/terrain.js` | téléchargement du relief (MNT) et génération des descentes sur le terrain réel |
-| `js/data.js` | générateur synthétique, paramètres par défaut |
+| `js/terrain.js` | géoréférencement : km locaux ↔ lat/lon (base = origine) |
+| `js/data.js` | paramètres par défaut, générateur pseudo-aléatoire |
 | `js/model.js` | instance, matrice des temps de vol, décodeur à un hélico (séquences → planning, y compris depuis un état de mi-journée : position GPS, passage base, descente imposée, stabilité), coût |
 | `js/solver.js` | recuit simulé (pénalités adaptatives, mouvements qui gardent l'objectif de dénivelé, départ de secours) + descente locale, archive d'élite et sélection des variantes |
 | `js/validate.js` | vérificateur indépendant des contraintes |
 | `js/ops.js` | exploitation : journal des événements → état réel → instance « reste de la journée », adaptation du plan, déductions GPS, simulation (l'hélico suit le plan) |
 | `js/ops-ui.js` | onglet *Exploitation* (tablette du pilote) : horloge, GPS, recalcul en arrière-plan, carte, programme, fenêtres tactiles |
 | `js/plans.js`, `netlify/functions/plans.mjs` | plans enregistrés : liste partagée sur Netlify (Netlify Blobs) |
-| `data/base-dataset.json` | jeu de base fixe (Le Châble, 50 descentes, relief réel) |
+| `data/base-dataset.json` | jeu de base fixe : 450 itinéraires HottiMap, base Kaçkar |
+| `tools/import_hottimap.mjs` | import des itinéraires HottiMap (`runs.geojson`) → jeu de base |
+| `tests/synthetic.mjs`, `tests/fixtures/lechable-dataset.json` | jeux de test (synthétique, ancien jeu de Le Châble) : tests et bancs d'essai uniquement |
 | `js/render.js`, `js/app.js` | carte, Gantt, interface |
 | `js/milp.js`, `js/neos.js`, `lib/highs/`, `netlify/functions/neos.mjs` | MILP / NEOS (banc d'essai, branche `main`, ici restreint à 1 hélico, sans ravitaillement) : tests uniquement |
 | `lib/leaflet/` | Leaflet 1.9.4 (licence BSD-2) |

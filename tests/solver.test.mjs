@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { generateDataset, DEFAULT_GROUPS, DEFAULT_PARAMS } from '../js/data.js';
+import { DEFAULT_GROUPS, DEFAULT_PARAMS } from '../js/data.js';
+import { generateDataset } from './synthetic.mjs';
 import { buildInstance, decode, buildSchedule, planProfile, planDistance, planShapeDistance } from '../js/model.js';
 import { solveSA, initialSolution, mutate, polish, selectVariants } from '../js/solver.js';
 import { mulberry32 } from '../js/data.js';
@@ -155,22 +156,37 @@ test('MILP : chaque groupe skie une descente au plus une fois (complet sur candi
   for (const c of validateSchedule(inst, sch)) assert.ok(c.ok, `${c.label} : ${c.errors.join(', ')}`);
 });
 
-test('jeu de base figé : Le Châble, 50 descentes sur le relief réel, toujours identique', () => {
+test('jeu de base : itinéraires HottiMap (Kaçkar), base fixe, données cohérentes', () => {
   const base = JSON.parse(readFileSync(new URL('../data/base-dataset.json', import.meta.url)));
-  assert.equal(base.runs.length, 50);
-  assert.equal(base.source, 'terrain');
-  assert.equal(base.seed, 42);
-  assert.deepEqual([base.origin.lat, base.origin.lon], [46.0795, 7.2128]);
-  assert.deepEqual(base.base, { x: 0, y: 0, alt: 828, name: 'Base' });
+  assert.equal(base.source, 'hottimap');
+  assert.equal(base.runs.length, 450);
+  assert.deepEqual([base.origin.lat, base.origin.lon], [40.9530456, 41.0978455]);
+  assert.deepEqual(base.base, { x: 0, y: 0, alt: 1201, name: 'Base' });
+  assert.equal(new Set(base.runs.map(r => r.hottimapId)).size, base.runs.length);
   base.runs.forEach((r, i) => {
     assert.equal(r.id, i);
+    assert.equal(r.code, 'D' + String(i + 1).padStart(3, '0'));
     assert.equal(r.vert, r.top.alt - r.bottom.alt);
-    assert.ok(r.skiMin > 0 && r.path.length >= 2);
+    assert.ok(r.vert > 0 && r.skiMin >= 3 && [1, 2, 3].includes(r.difficulty));
+    assert.ok(r.path.length >= 2);
+    assert.deepEqual(r.path[0], [r.top.x, r.top.y]);
+    assert.deepEqual(r.path.at(-1), [r.bottom.x, r.bottom.y]);
   });
 });
 
-test('effort borné en temps (timeMs) : durée respectée, solution faisable', () => {
+test('jeu de base HottiMap : 450 descentes, solution faisable en temps borné', () => {
   const base = JSON.parse(readFileSync(new URL('../data/base-dataset.json', import.meta.url)));
+  const groups = DEFAULT_GROUPS.map(g => ({ ...g, target: Math.round(g.packageM / g.days) }));
+  const inst = buildInstance(base, DEFAULT_PARAMS, groups);
+  const res = solveSA(inst, { timeMs: 1000, restarts: 4, seed: 1 });
+  const d = decode(inst, res.sol, true);
+  assert.ok(d.feasible);
+  const sch = buildSchedule(inst, d.lifts);
+  for (const c of validateSchedule(inst, sch)) assert.ok(c.ok, `${c.label} : ${c.errors.join(', ')}`);
+});
+
+test('effort borné en temps (timeMs) : durée respectée, solution faisable', () => {
+  const base = JSON.parse(readFileSync(new URL('./fixtures/lechable-dataset.json', import.meta.url)));
   const groups = DEFAULT_GROUPS.map(g => ({ ...g, target: Math.round(g.packageM / g.days) }));
   const inst = buildInstance(base, DEFAULT_PARAMS, groups);
   const t = Date.now();
@@ -224,7 +240,7 @@ test('robustesse : instance serrée (fin 13 h), au moins 3 graines sur 4 faisabl
 
 // ------------------------------------------------------------------ variantes : distance, archive d'élite, sélection
 const baseInst = () => {
-  const base = JSON.parse(readFileSync(new URL('../data/base-dataset.json', import.meta.url)));
+  const base = JSON.parse(readFileSync(new URL('./fixtures/lechable-dataset.json', import.meta.url)));
   return buildInstance(base, DEFAULT_PARAMS, DEFAULT_GROUPS.map(g => ({ ...g, target: Math.round(g.packageM / g.days) })));
 };
 
