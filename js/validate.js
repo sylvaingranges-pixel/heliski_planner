@@ -152,10 +152,13 @@ export function validateSchedule(inst, sch) {
     });
     add('Un groupe ne refait pas la même descente dans la journée', e);
   }
-  if (p.exclusiveRuns) {
+  // Sans effet quand les groupes se suivent sur les mêmes itinéraires, ni sur l'itinéraire du pique-nique (ils s'y rejoignent).
+  if (p.exclusiveRuns && !p.sameRuns) {
     const e = [];
     const ski = [];
-    sch.groupSeg.forEach((segs, g) => segs.forEach(s => { if (s.type === 'ski') ski.push({ g, r: s.run, land: s.t0 - p.unloadMin, t1: s.t1 }); }));
+    const pkSeg = picnicParams(p) ? sch.groupSeg.flat().find(s => s.type === 'picnic') : null;
+    const pkRun = pkSeg ? pkSeg.from - 1 - R : -1;
+    sch.groupSeg.forEach((segs, g) => segs.forEach(s => { if (s.type === 'ski' && s.run !== pkRun) ski.push({ g, r: s.run, land: s.t0 - p.unloadMin, t1: s.t1 }); }));
     for (let i = 0; i < ski.length; i++) for (let j = i + 1; j < ski.length; j++) {
       const a = ski[i], b = ski[j];
       if (a.r === b.r && a.land < b.t1 - EPS && b.land < a.t1 - EPS)

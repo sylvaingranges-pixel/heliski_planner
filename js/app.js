@@ -125,6 +125,9 @@ function syncConstraintForm() {
   $('p-leadFirst').closest('.constraint-sub').classList.toggle('off', !p.sameRuns);
   $('p-leadGroup').disabled = !(p.sameRuns && p.leadFirst);
   $('p-picnicTime').closest('.constraint-sub').classList.toggle('off', !p.picnic);
+  // Mêmes itinéraires : les groupes se suivent de quelques minutes, l'exclusivité des descentes ne s'applique pas.
+  $('p-exclusiveRuns').disabled = !!p.sameRuns;
+  $('p-exclusiveRuns').closest('label').classList.toggle('muted', !!p.sameRuns);
   renderLegend();
 }
 

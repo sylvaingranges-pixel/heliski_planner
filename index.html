@@ -107,7 +107,7 @@
             <label><span>Attente client (CHF/min)&nbsp;<i class="help" tabindex="0" data-tip="Coût fictif par minute d’attente d’un groupe, pour pénaliser l’attente des clients (0 = coût hélico seul).">?</i></span> <input type="number" id="p-clientWaitPenalty" step="0.5"></label>
             <label><span>Attente max au fond (min)&nbsp;<i class="help" tabindex="0" data-tip="Temps d’attente maximum d’un groupe au fond d’une descente avant d’être repris ; 0 = illimité.">?</i></span> <input type="number" id="p-maxClientWait" step="5" min="0"></label>
           </div>
-          <label class="check"><input type="checkbox" id="p-exclusiveRuns"> Une descente = un seul groupe à la fois&nbsp;<i class="help" tabindex="0" data-tip="Interdit à deux groupes de skier la même descente en même temps.">?</i></label>
+          <label class="check"><input type="checkbox" id="p-exclusiveRuns"> Une descente = un seul groupe à la fois&nbsp;<i class="help" tabindex="0" data-tip="Interdit à deux groupes de skier la même descente en même temps. Sans effet quand les groupes skient les mêmes itinéraires les uns après les autres, ni sur l’itinéraire du pique-nique : ils s’y suivent d’au moins une rotation d’hélico (quelques minutes).">?</i></label>
           <p class="muted small" style="margin:6px 0 0">Tarifs, vitesses, chargement, autonomie et arrêts moteur de l’hélico : onglet <i>Paramètres</i>.</p>
         </details>
 

@@ -13,9 +13,10 @@ import { newDay, opsView, dueTrigger, applyTrigger, deriveState, dayGeo, planAle
 const ds = JSON.parse(readFileSync(new URL('../data/base-dataset.json', import.meta.url)));
 const groups = DEFAULT_GROUPS.map(g => ({ name: g.name, target: Math.round(g.packageM / g.days) }));
 // 4 groupes qui se suivent avec un seul hélico : un tour de 4 rotations (~70 min) contre ~25 min de ski, chaque groupe
-// attend ~40 min au fond — l'attente max au fond par défaut (20 min) est intenable ; pique-nique : descentes partagées.
+// attend ~40 min au fond — l'attente max au fond par défaut (20 min) est intenable. « Une descente = un seul groupe à la
+// fois » reste coché (défaut) : sans effet entre groupes qui se suivent ni sur l'itinéraire du pique-nique.
 const CONVOY = { ...DEFAULT_PARAMS, sameRuns: true, leadFirst: true, leadGroup: 2, maxClientWait: 60 };
-const ALL = { ...CONVOY, picnic: true, exclusiveRuns: false, dayEnd: 16 * 60, picnicTol: 45 };
+const ALL = { ...CONVOY, picnic: true, dayEnd: 15 * 60 + 30 };
 
 const isPrefix = (a, b) => a.every((r, i) => b[i] === r);
 const skiRuns = (sch) => sch.groupSeg.map(s => s.filter(x => x.type === 'ski').map(x => x.run));
@@ -46,6 +47,7 @@ test('mêmes itinéraires : séquences = début d’une même liste, conservé p
 test('mêmes itinéraires + groupe de tête : planning valide, vérifié indépendamment', () => {
   const { d, sch, checks, inst } = solve(CONVOY);
   for (const c of checks) assert.ok(c.ok, `${c.label} : ${c.errors.join(', ')}`);
+  assert.ok(!checks.some(c => /un groupe à la fois/.test(c.label)), 'exclusivité sans effet quand les groupes se suivent');
   assert.ok(d.feasible && !d.leadViol);
   assert.ok(Math.abs(d.cost - sch.cost) < 1e-6);
   const runs = skiRuns(sch), longest = runs.reduce((a, b) => (b.length > a.length ? b : a));
@@ -75,7 +77,7 @@ test('groupe de tête : décodeur — un autre groupe n’est jamais déposé av
 });
 
 test('pique-nique : tous au fond du même itinéraire, dans la fenêtre, durée tenue, puis départs échelonnés', () => {
-  const params = { ...DEFAULT_PARAMS, picnic: true, exclusiveRuns: false };
+  const params = { ...DEFAULT_PARAMS, picnic: true };                 // exclusivité des descentes cochée (défaut)
   let best = null;
   for (const seed of [1, 2, 3]) {
     const r = solve(params, seed);
@@ -86,6 +88,10 @@ test('pique-nique : tous au fond du même itinéraire, dans la fenêtre, durée 
   for (const c of checks) assert.ok(c.ok, `${c.label} : ${c.errors.join(', ')}`);
   assert.ok(d.feasible);
   const pk = d.picnic, P = params;
+  // Les groupes se suivent sur l'itinéraire du pique-nique, à quelques minutes (une rotation d'hélico) d'écart.
+  const lands = sch.groupSeg.map(s => s.find(x => x.type === 'ski' && x.run === pk.run)).map(x => x.t0).sort((a, b) => a - b);
+  assert.ok(lands.some((t, i) => i > 0 && t < lands[i - 1] + best.inst.ski[pk.run]), 'groupes qui se suivent sur la descente');
+  for (let i = 1; i < lands.length; i++) assert.ok(lands[i] - lands[i - 1] >= P.loadMin + P.unloadMin - 1e-6);
   assert.ok(pk && pk.start <= P.picnicTime + P.picnicTol + 1e-6 && pk.first >= P.picnicTime - P.picnicTol - 1e-6);
   assert.ok(Math.abs(pk.end - pk.start - P.picnicMin) < 1e-6);
   sch.groupSeg.forEach((segs, g) => {

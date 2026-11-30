@@ -516,7 +516,7 @@ export function redirectCarry(day, view) {
     // on les essaie quand même.
     const { t, loc } = inst.start.heli, occUntil = new Map();
     for (const [r, until] of inst.start.occ) occUntil.set(r, Math.max(until, occUntil.get(r) ?? -Infinity));
-    const busy = (r) => !!inst.params.exclusiveRuns && (occUntil.get(r) ?? -Infinity) > t + inst.tau[loc * inst.N + 1 + r] + 1e-9;
+    const busy = (r) => !!inst.params.exclusiveRuns && !inst.params.sameRuns && (occUntil.get(r) ?? -Infinity) > t + inst.tau[loc * inst.N + 1 + r] + 1e-9;
     let best = { f: decode(inst, sol).f, sol };
     for (const allowBusy of [false, true]) {
       for (const r of inst.dayRuns) {

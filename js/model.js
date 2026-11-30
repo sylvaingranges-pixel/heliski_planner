@@ -266,6 +266,10 @@ export function decode(inst, sol, record = false) {
   const pkNext = record && pkOn ? new Array(G).fill(null) : null;   // pique-nique à noter sur la rotation suivante
   let pkMiss = 0, pkLate = 0, pkWait = 0, picnic = null;
   const pkGain = sol.pkGain ?? 10;
+  // Une descente = un seul groupe à la fois : sauf entre groupes qui se suivent (mêmes itinéraires) et sur l'itinéraire
+  // du pique-nique, où ils se rejoignent — ils se suivent alors d'au moins une rotation d'hélico (≥ chargement +
+  // déchargement), soit quelques minutes.
+  const excl = !!p.exclusiveRuns && !p.sameRuns;
   if (pkOn) {
     for (let g = 0; g < G; g++) {
       if (gDone[g] || st?.groups[g].noMore) continue;
@@ -318,7 +322,7 @@ export function decode(inst, sol, record = false) {
       let d = k < seq.length ? 1 + seq[k] : BASE;
       let fl = tau[o * N + d];
       let ready = gReady[g], visit = false;
-      if (d !== BASE && p.exclusiveRuns) ready = Math.max(ready, occEnd[d - 1] - lm - fl);
+      if (d !== BASE && excl && d - 1 !== pkRun) ready = Math.max(ready, occEnd[d - 1] - lm - fl);
       if (gVisit[g] && d !== BASE) {
         // Passage base du groupe : fait maintenant si, après la descente suivante, le groupe arriverait trop tard à la base.
         const r = d - 1, a0 = Math.max(ready, hT + tau[hL * N + o]);
