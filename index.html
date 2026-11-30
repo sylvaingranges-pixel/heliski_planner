@@ -219,31 +219,12 @@
     <section id="view-data" class="view">
       <div class="card">
         <div class="card-head"><h3>Jeu de données</h3><span id="ds-info" class="small"></span></div>
-        <p class="muted small" style="margin:0 0 8px">Le <b>jeu de base</b> (base de Le Châble, 50 descentes tracées sur le relief réel) est fixe :
-          il est toujours le même et reste disponible à tout moment. Vous pouvez travailler sur un autre jeu (nouvelles descentes, base déplacée, import JSON),
-          puis revenir au jeu de base d’un clic.</p>
-        <div class="row" style="margin:0 0 10px">
+        <p class="muted small" style="margin:0 0 8px">Le <b>jeu de base</b> regroupe les itinéraires de descente de <b>HottiMap</b> (Kaçkar, 450 itinéraires,
+          altitudes et pentes issues de l’analyse MNT de HottiMap), avec la base fixe en 40.95305, 41.09785. Il est toujours le même et reste disponible hors ligne.
+          Vous pouvez travailler sur un autre jeu (import JSON, ci-dessous), puis revenir au jeu de base d’un clic.</p>
+        <div class="row">
           <button id="btn-ds-base" class="btn btn-primary btn-small">Revenir au jeu de base</button>
         </div>
-        <div class="ds-form">
-          <label>Graine <input type="number" id="ds-seed" value="42"></label>
-          <label>Descentes <input type="number" id="ds-n" value="50" min="5" max="200"></label>
-          <label>Rayon (km) <input type="number" id="ds-radius" value="15" min="5" max="30"></label>
-          <label>Relief
-            <select id="ds-source">
-              <option value="terrain">Réel (MNT)</option>
-              <option value="synthetic">Synthétique</option>
-            </select>
-          </label>
-          <label>Base – latitude <input type="number" id="ds-lat" step="0.0001"></label>
-          <label>Base – longitude <input type="number" id="ds-lon" step="0.0001"></label>
-        </div>
-        <div class="row">
-          <button id="btn-gen" class="btn">Générer de nouvelles descentes</button>
-          <button id="btn-place-base" class="btn btn-ghost" title="Ouvre la carte : cliquez à l’endroit de la nouvelle base">Placer la base sur la carte</button>
-        </div>
-        <p class="muted small" style="margin:8px 0 0">Nouvelles descentes générées autour de la base (latitude / longitude), sur le relief réel téléchargé
-          (connexion requise) ou synthétique. « Placer la base sur la carte » génère les descentes autour du point cliqué.</p>
       </div>
       <div class="card" style="margin-top:14px">
         <div class="card-head"><h3>Descentes du jour – filtres</h3><span id="flt-count" class="muted small"></span></div>
@@ -260,6 +241,9 @@
             <label class="check"><input type="checkbox" data-diff="1"> ● facile</label>
             <label class="check"><input type="checkbox" data-diff="2"> ●● moyen</label>
             <label class="check"><input type="checkbox" data-diff="3"> ●●● difficile</label></fieldset>
+          <fieldset id="flt-sectors" class="flt-sectors"><legend>Secteur
+            <button type="button" id="flt-sectors-all" class="linkish">tous</button> · <button type="button" id="flt-sectors-none" class="linkish">aucun</button></legend>
+            <div></div></fieldset>
         </div>
         <div class="row">
           <button id="flt-only" class="btn btn-primary btn-small" title="Les descentes qui correspondent aux filtres deviennent les descentes du jour">Ouvrir uniquement celles-ci</button>

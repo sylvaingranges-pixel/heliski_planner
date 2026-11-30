@@ -70,6 +70,7 @@ export function drawMap(mv, inst, sch, opts = {}) {
     const top = L.circleMarker(pts[0], { radius: selMode && isOpen ? 5 : 4, color: '#fff', weight: 1, fillColor: dot, fillOpacity: 1, interactive: false }).addTo(layers.runs);
     L.circleMarker(pts[pts.length - 1], { radius: 3.5, color: dot, weight: 1.5, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(layers.runs);
     const tip = `<b>${r.code}</b> – ${r.name}${isOpen ? '' : ' <i>(fermée aujourd’hui)</i>'}<br>${r.top.alt} → ${r.bottom.alt} m (<b>${r.vert} m</b>) · ski ${r.skiMin} min` +
+      (r.sector ? `<br>${r.sector}${r.aspect ? ' · ' + r.aspect : ''}${r.maxSlope != null ? ` · pente max ${Math.round(r.maxSlope)}°` : ''}` : '') +
       (selMode ? `<br><i>clic : ${isOpen ? 'fermer' : 'ouvrir'}</i>` : '');
     // zone de clic large et invisible
     L.polyline(pts, { pane: 'runHit', color: '#000', weight: 18, opacity: 0, lineCap: 'round' }).bindTooltip(tip, { sticky: true })

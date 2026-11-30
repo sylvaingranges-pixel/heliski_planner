@@ -10,7 +10,7 @@ import {
   heliPosition, heliMotion, onboardArrival, terrainAlt, redirectCarry, displaySchedule, dayCost, scheduleCostUntil,
 } from '../js/ops.js';
 
-const ds = JSON.parse(readFileSync(new URL('../data/base-dataset.json', import.meta.url)));
+const ds = JSON.parse(readFileSync(new URL('./fixtures/lechable-dataset.json', import.meta.url)));
 const groups = DEFAULT_GROUPS.map(g => ({ name: g.name, target: Math.round(g.packageM / g.days) }));
 const P = DEFAULT_PARAMS;
 

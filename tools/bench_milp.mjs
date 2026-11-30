@@ -1,7 +1,8 @@
 // Banc d’essai : heuristique puis MILP HiGHS.
 // Usage : node tools/bench_milp.mjs [fixed|full] [nb candidates] [temps max s]   (LOG=1 pour le journal HiGHS)
 import loadHighs from '../lib/highs/highs.mjs';
-import { generateDataset, DEFAULT_GROUPS, DEFAULT_PARAMS } from '../js/data.js';
+import { DEFAULT_GROUPS, DEFAULT_PARAMS } from '../js/data.js';
+import { generateDataset } from '../tests/synthetic.mjs';
 import { buildInstance, decode, buildSchedule } from '../js/model.js';
 import { solveSA } from '../js/solver.js';
 import { buildMilp, candidateRuns, liftsFromMilp, warmStart, runHighs } from '../js/milp.js';

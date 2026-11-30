@@ -1,9 +1,9 @@
-import { generateDataset, DEFAULT_GROUPS, DEFAULT_PARAMS } from './data.js';
+import { DEFAULT_GROUPS, DEFAULT_PARAMS } from './data.js';
 import { buildInstance, decode, buildSchedule, nodeLabel, refuelParams, picnicParams, BASE, planProfile } from './model.js';
 import { selectVariants, shapeSol } from './solver.js';
 import { validateSchedule, fmt } from './validate.js';
 import { createMapView, drawMap, updateMap, fitActive, setAreaTool, renderGantt, HELI_COLOR, GROUP_COLORS, SEG_STYLE } from './render.js';
-import { DEFAULT_ORIGIN, loadDEM, generateTerrainDataset, toLatLon } from './terrain.js';
+import { DEFAULT_ORIGIN, toLatLon } from './terrain.js';
 import { initOps, showOps, plansChanged } from './ops-ui.js';
 import { planCopy } from './ops.js';
 import { listPlans, savePlan } from './plans.js';
@@ -31,8 +31,7 @@ const EFFORT = {
   medium: { label: 'Moyen', seconds: 4, phases: TWO_PHASES },
   max: { label: 'Max', seconds: 8, phases: THREE_PHASES },
 };
-// Jeu de base : figé dans data/base-dataset.json (relief réel, Le Châble, graine 42, 50 descentes, rayon 15 km).
-const BASE_OPTS = { seed: 42, nRuns: 50, radiusKm: 15, source: 'terrain', origin: { ...DEFAULT_ORIGIN } };
+// Jeu de base : itinéraires HottiMap (Kaçkar), figés dans data/base-dataset.json (tools/import_hottimap.mjs), base fixe.
 let BASE_DS = null;
 // Variantes : après un calcul, plusieurs plannings de coût proche mais réellement différents (voir planDistance).
 // tolPct / tolChf : écart de coût toléré = max(tolPct % du meilleur, tolChf) ; count : nombre de variantes proposées ;
@@ -44,10 +43,10 @@ const variantWeights = (v) => ({ runs: v.mix / 100, shape: 1 - v.mix / 100 });
 const baseDataset = () => ({ ...structuredClone(BASE_DS), isBase: true });
 
 const state = {
-  ds: null, dsOpts: structuredClone(BASE_OPTS), placingBase: false, effort: 'fast', playSpeed: 0.5,
+  ds: null, effort: 'fast', playSpeed: 0.5,
   params: { ...DEFAULT_PARAMS }, groups: DEFAULT_GROUPS.map(g => ({ ...g })),
   dayRuns: null,                                   // descentes du jour (null = toutes)
-  dayFilter: { topMin: null, topMax: null, bottomMin: null, bottomMax: null, vertMin: null, diff: [1, 2, 3] },
+  dayFilter: { topMin: null, topMax: null, bottomMin: null, bottomMax: null, vertMin: null, diff: [1, 2, 3], sectors: null }, // sectors : null = tous
   sel: { on: false, tool: 'click', action: 'add', start: null },   // mode « sélection d'itinéraires » sur la carte
   inst: null, cur: null, results: [], time: null, selectedRun: null, focus: 'all',
   saWorkers: null, stopSolve: null,
@@ -66,17 +65,20 @@ function keptParams(s) {
 }
 function save() {
   // Le jeu de base n'est jamais recopié : seule la référence « base » est mémorisée, il est relu depuis le fichier.
+  // baseId : les descentes du jour (indices) ne valent que pour ce jeu de base-là.
   const dataset = state.ds?.isBase ? 'base' : state.ds;
-  try { localStorage.setItem(STORE, JSON.stringify({ dsOpts: state.dsOpts, params: state.params, defaults: DEFAULT_PARAMS, groups: state.groups, dataset, dayRuns: state.dayRuns, dayFilter: state.dayFilter, effort: state.effort, speed: state.playSpeed, variants: state.vopts })); } catch { /* stockage indisponible */ }
+  try { localStorage.setItem(STORE, JSON.stringify({ baseId: BASE_DS?.id ?? null, params: state.params, defaults: DEFAULT_PARAMS, groups: state.groups, dataset, dayRuns: state.dayRuns, dayFilter: state.dayFilter, effort: state.effort, speed: state.playSpeed, variants: state.vopts })); } catch { /* stockage indisponible */ }
 }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE) || 'null');
     if (!s) return;
-    Object.assign(state.dsOpts, s.dsOpts); Object.assign(state.params, keptParams(s));
+    Object.assign(state.params, keptParams(s));
     if (Array.isArray(s.groups) && s.groups.length) state.groups = s.groups;
-    if (s.dataset === 'base' && BASE_DS) state.ds = baseDataset();
-    else if (s.dataset?.runs?.length) state.ds = { ...s.dataset, isBase: false };
+    // Jeu de base : seulement si c'est le même (un ancien jeu de base, p. ex. Le Châble, perd ses descentes du jour).
+    // Jeu modifié : seulement un jeu importé ; les anciens jeux générés automatiquement sont abandonnés.
+    if (s.dataset === 'base' && BASE_DS) { state.ds = baseDataset(); if (s.baseId !== BASE_DS.id) s.dayRuns = null; }
+    else if (s.dataset?.runs?.length && s.dataset.custom) state.ds = { ...s.dataset, isBase: false };
     if (state.ds && Array.isArray(s.dayRuns)) state.dayRuns = s.dayRuns;
     if (s.dayFilter) Object.assign(state.dayFilter, s.dayFilter);
     if (EFFORT[s.effort]) state.effort = s.effort;
@@ -110,7 +112,6 @@ function bindParams() {
   $('p-leadGroup').onchange = (ev) => { state.params.leadGroup = +ev.target.value; paramsChanged(); };
   fillLeadSelect(); syncConstraintForm();
   bindVariantOpts();
-  fillDatasetForm();
   bindDayFilter();
 }
 /** Contraintes entre groupes : groupe de tête (liste des groupes), réglages grisés quand la case n'est pas cochée. */
@@ -152,11 +153,6 @@ function renderMixLabel() {
   const m = +$('v-mix').value;
   $('v-mix-label').textContent = m >= 65 ? 'surtout les descentes' : m <= 35 ? 'surtout le planning' : 'équilibré';
 }
-function fillDatasetForm() {
-  $('ds-seed').value = state.dsOpts.seed; $('ds-n').value = state.dsOpts.nRuns;
-  $('ds-radius').value = state.dsOpts.radiusKm; $('ds-source').value = state.dsOpts.source;
-  $('ds-lat').value = state.dsOpts.origin.lat.toFixed(5); $('ds-lon').value = state.dsOpts.origin.lon.toFixed(5);
-}
 
 function renderGroupsTable() {
   const tb = $('groups-body'); tb.innerHTML = '';
@@ -195,7 +191,22 @@ const FILTER_KEYS = ['topMin', 'topMax', 'bottomMin', 'bottomMax', 'vertMin'];
 function matchesFilter(r) {
   const f = state.dayFilter, inR = (v, lo, hi) => (lo == null || v >= lo) && (hi == null || v <= hi);
   return inR(r.top.alt, f.topMin, f.topMax) && inR(r.bottom.alt, f.bottomMin, f.bottomMax) && inR(r.vert, f.vertMin, null)
-    && f.diff.includes(r.difficulty ?? 1);
+    && f.diff.includes(r.difficulty ?? 1) && (!f.sectors || f.sectors.includes(r.sector ?? ''));
+}
+/** Secteurs du jeu (itinéraires HottiMap), dans l'ordre des descentes. */
+const datasetSectors = () => [...new Set(state.ds.runs.map(r => r.sector ?? ''))].filter(Boolean);
+/** Filtre par secteur : une case par secteur du jeu (masqué si le jeu n'a pas de secteurs). */
+function renderSectorFilter() {
+  const f = state.dayFilter, secs = datasetSectors(), box = $('flt-sectors');
+  box.hidden = !secs.length;
+  box.querySelector('div').innerHTML = secs.map(x => `<label class="check"><input type="checkbox" data-sector="${esc(x)}" ${!f.sectors || f.sectors.includes(x) ? 'checked' : ''}> ${esc(x)}</label>`).join('');
+  box.querySelectorAll('input[data-sector]').forEach(c => {
+    c.onchange = () => {
+      const on = [...box.querySelectorAll('input[data-sector]:checked')].map(x => x.dataset.sector);
+      f.sectors = on.length === secs.length ? null : on;
+      save(); renderData();
+    };
+  });
 }
 function bindDayFilter() {
   const f = state.dayFilter, changed = () => { save(); renderData(); };
@@ -211,7 +222,9 @@ function bindDayFilter() {
   $('flt-only').onclick = () => setDayRuns(matching(), { solve: true });
   $('flt-add').onclick = () => setDayRuns([...state.inst.dayRuns, ...matching()], { solve: true });
   $('flt-remove').onclick = () => { const m = new Set(matching()); setDayRuns([...state.inst.dayRuns].filter(r => !m.has(r)), { solve: true }); };
-  $('flt-reset').onclick = () => { Object.assign(f, { topMin: null, topMax: null, bottomMin: null, bottomMax: null, vertMin: null, diff: [1, 2, 3] }); bindDayFilter(); changed(); };
+  $('flt-sectors-all').onclick = () => { f.sectors = null; changed(); };
+  $('flt-sectors-none').onclick = () => { f.sectors = []; changed(); };
+  $('flt-reset').onclick = () => { Object.assign(f, { topMin: null, topMax: null, bottomMin: null, bottomMax: null, vertMin: null, diff: [1, 2, 3], sectors: null }); bindDayFilter(); changed(); };
 }
 
 function setDayRuns(list, { solve = false } = {}) {
@@ -597,12 +610,6 @@ function ensureMapView() {
       if (state.sel.on) toggleDayRun(i); else renderMapView();
       showRunInfo();
     },
-    onMapClick: (latlng) => {
-      if (!state.placingBase) return;
-      setPlacingBase(false);
-      $('ds-lat').value = latlng.lat.toFixed(5); $('ds-lon').value = latlng.lng.toFixed(5);
-      generate();
-    },
   });
   return mapView;
 }
@@ -790,13 +797,15 @@ function renderData() {
   const inst = state.inst, N = inst.N;
   const d = inst.dataset;
   $('ds-info').innerHTML = (d.isBase ? '<span class="badge base">Jeu de base</span> ' : '<span class="badge">Jeu modifié</span> ') +
-    `${esc(d.name ?? '')} · ${inst.R} descentes · ${d.custom ? 'importé' : d.source === 'terrain' ? 'relief réel' : 'synthétique'} · base ${d.base.alt} m`;
+    `${esc(d.name ?? '')} · ${inst.R} descentes · ${d.custom ? 'importé' : d.source === 'hottimap' ? 'HottiMap' : ''} · base ${d.base.alt} m`;
   $('btn-ds-base').disabled = !!d.isBase || !BASE_DS;
-  $('runs-table').innerHTML = `<thead><tr><th title="Descente réalisable aujourd’hui">Jour</th><th>Code</th><th>Nom</th><th>Sommet (m)</th><th>Fond (m)</th><th>Dénivelé</th><th>Ski (min)</th><th>Diff.</th><th>Dist. base (km)</th><th>Vol base→sommet</th><th>Vol fond→base</th><th>Sommet (lat, lon)</th></tr></thead><tbody>` +
-    inst.dataset.runs.map(r => `<tr class="${inst.open[r.id] ? '' : 'closed'} ${matchesFilter(r) ? '' : 'nomatch'}"><td><input type="checkbox" data-run="${r.id}" ${inst.open[r.id] ? 'checked' : ''}></td><td>${r.code}</td><td>${esc(r.name)}</td><td>${r.top.alt}</td><td>${r.bottom.alt}</td><td>${r.vert}</td><td>${r.skiMin}</td><td>${r.difficulty ?? ''}</td>
+  const hasSec = d.runs.some(r => r.sector);
+  $('runs-table').innerHTML = `<thead><tr><th title="Descente réalisable aujourd’hui">Jour</th><th>Code</th><th>Nom</th>${hasSec ? '<th>Secteur</th><th>Expo.</th><th title="Pente max. tenue sur ~40 m (analyse MNT HottiMap)">Pente max</th>' : ''}<th>Sommet (m)</th><th>Fond (m)</th><th>Dénivelé</th><th>Ski (min)</th><th>Diff.</th><th>Dist. base (km)</th><th>Vol base→sommet</th><th>Vol fond→base</th><th>Sommet (lat, lon)</th></tr></thead><tbody>` +
+    inst.dataset.runs.map(r => `<tr class="${inst.open[r.id] ? '' : 'closed'} ${matchesFilter(r) ? '' : 'nomatch'}"><td><input type="checkbox" data-run="${r.id}" ${inst.open[r.id] ? 'checked' : ''}></td><td>${r.code}</td><td>${esc(r.name)}</td>${hasSec ? `<td>${esc(r.sector ?? '')}</td><td>${r.aspect ?? ''}</td><td>${r.maxSlope != null ? Math.round(r.maxSlope) + '°' : ''}</td>` : ''}<td>${r.top.alt}</td><td>${r.bottom.alt}</td><td>${r.vert}</td><td>${r.skiMin}</td><td>${r.difficulty ?? ''}</td>
       <td>${Math.hypot(r.top.x, r.top.y).toFixed(1)}</td><td>${inst.tau[1 + r.id].toFixed(1)}</td><td>${inst.tau[(1 + inst.R + r.id) * N].toFixed(1)}</td><td>${toLatLon(inst.dataset.origin, r.top.x, r.top.y).map(v => v.toFixed(5)).join(', ')}</td></tr>`).join('') + '</tbody>';
   $('runs-table').querySelectorAll('input[data-run]').forEach(c => { c.onchange = () => toggleDayRun(+c.dataset.run); });
   // Filtres : nombre de descentes qui correspondent, plage des données en indication.
+  renderSectorFilter();
   const runs = inst.dataset.runs, m = runs.filter(matchesFilter);
   $('flt-count').textContent = `${m.length} / ${runs.length} correspondent aux filtres · ${inst.dayRuns.length} ouvertes aujourd’hui`;
   const range = (f) => `${Math.min(...runs.map(f))}–${Math.max(...runs.map(f))}`;
@@ -819,57 +828,14 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-/** « Placer la base sur la carte » (depuis l'onglet Itinéraires) : la carte est dans l'onglet Planification. */
-function setPlacingBase(on) {
-  state.placingBase = on;
-  $('map').classList.toggle('placing', on); $('btn-place-base').classList.toggle('active', on);
-  if (on) {
-    if (state.sel.on) setSelMode(false);
-    activateTab('plan');
-    $('run-info').innerHTML = '<b>Cliquez sur la carte à l’endroit de la nouvelle base</b> : de nouvelles descentes seront générées autour. <button id="btn-place-cancel" class="btn btn-small btn-ghost">Annuler</button>';
-    $('btn-place-cancel').onclick = () => setPlacingBase(false);
-    $('map').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  } else $('run-info').textContent = 'Cliquez sur une descente pour son détail.';
-}
-
 /** Retour au jeu de base (fixe) : mêmes descentes et même base qu'au premier lancement. */
 function restoreBase() {
   if (!BASE_DS) return;
-  state.ds = baseDataset(); state.dsOpts = structuredClone(BASE_OPTS);
+  state.ds = baseDataset();
   state.cur = null; state.results = []; state.variants = null; state.selectedRun = null; state.dayRuns = null;
-  fillDatasetForm();
   save(); rebuild(); renderData(); renderDayInfo(); renderAll();
   $('run-info').textContent = 'Cliquez sur une descente pour son détail.';
   solveHeuristic();
-}
-
-/** Nouveau jeu de données : relief réel (tuiles d'altitude) ou synthétique (repli hors ligne). */
-async function generate({ solve = true } = {}) {
-  const lat = parseFloat($('ds-lat').value), lon = parseFloat($('ds-lon').value);
-  const moved = Math.abs(lat - state.dsOpts.origin.lat) > 1e-6 || Math.abs(lon - state.dsOpts.origin.lon) > 1e-6;
-  const origin = Number.isFinite(lat) && Number.isFinite(lon)
-    ? { lat, lon, name: moved ? `${lat.toFixed(3)}, ${lon.toFixed(3)}` : state.dsOpts.origin.name } : { ...DEFAULT_ORIGIN };
-  state.dsOpts = { seed: +$('ds-seed').value || 1, nRuns: Math.max(5, +$('ds-n').value || 50), radiusKm: Math.max(5, Math.min(30, +$('ds-radius').value || 15)), source: $('ds-source').value, origin };
-  const btn = $('btn-gen'), info = $('ds-info');
-  btn.disabled = true;
-  try {
-    if (state.dsOpts.source === 'terrain') {
-      info.textContent = 'Téléchargement du relief…';
-      const dem = await loadDEM(origin, state.dsOpts.radiusKm, { onProgress: (k) => { info.textContent = `Relief ${Math.round(100 * k)} %`; } });
-      state.ds = generateTerrainDataset(dem, { ...state.dsOpts });
-      if (state.ds.runs.length < 5) throw new Error('trop peu de terrain skiable autour de cette base');
-    } else {
-      state.ds = { ...generateDataset({ ...state.dsOpts, nMassifs: 6 }), origin };
-    }
-  } catch (e) {
-    alert(`Relief indisponible (${e.message}). Jeu de données synthétique utilisé à la place.`);
-    state.ds = { ...generateDataset({ ...state.dsOpts, nMassifs: 6 }), origin };
-    $('ds-source').value = 'synthetic';
-  } finally { btn.disabled = false; }
-  state.cur = null; state.results = []; state.variants = null; state.selectedRun = null; state.dayRuns = null;
-  save(); rebuild(); renderData(); renderDayInfo(); renderAll();
-  $('run-info').textContent = 'Cliquez sur une descente pour son détail.';
-  if (solve) solveHeuristic();
 }
 
 function importDataset(file) {
@@ -883,7 +849,7 @@ function importDataset(file) {
         r.vert ??= r.top.alt - r.bottom.alt; if (!(r.skiMin > 0)) throw new Error(`skiMin manquant pour ${r.code}`);
       });
       d.radiusKm ??= Math.ceil(Math.max(...d.runs.flatMap(r => [Math.hypot(r.top.x, r.top.y), Math.hypot(r.bottom.x, r.bottom.y)])));
-      d.custom = true; d.isBase = false; d.name ??= file.name; d.origin ??= { ...state.dsOpts.origin };
+      d.custom = true; d.isBase = false; d.name ??= file.name; d.origin ??= { ...(BASE_DS?.origin ?? DEFAULT_ORIGIN) };
       state.ds = d; state.cur = null; state.results = []; state.variants = null; state.dayRuns = null;
       save(); rebuild(); renderData(); renderDayInfo(); renderAll();
     } catch (e) { alert('Fichier invalide : ' + e.message); }
@@ -907,8 +873,12 @@ async function init() {
     BASE_DS = await res.json();
   } catch (e) { console.warn('Jeu de base indisponible :', e); }
   load();
-  // Premier lancement (ou rien de mémorisé) : jeu de base. Repli synthétique si le fichier est introuvable.
-  state.ds ??= BASE_DS ? baseDataset() : { ...generateDataset({ ...state.dsOpts, nMassifs: 6 }), origin: { ...state.dsOpts.origin } };
+  // Premier lancement (ou rien de mémorisé) : jeu de base (itinéraires HottiMap).
+  state.ds ??= BASE_DS ? baseDataset() : null;
+  if (!state.ds) {
+    document.body.insertAdjacentHTML('afterbegin', '<p class="fatal">Jeu d’itinéraires introuvable (data/base-dataset.json) : ouvrez l’application une première fois avec une connexion.</p>');
+    return;
+  }
   state.ds.origin ??= { ...DEFAULT_ORIGIN };
   rebuild();
   bindParams(); renderGroupsTable(); renderFocusSelect(); renderLegend(); renderData(); renderDayInfo();
@@ -919,8 +889,6 @@ async function init() {
     document.querySelectorAll('.subtab').forEach(x => x.classList.toggle('active', x === b));
     document.querySelectorAll('.sub').forEach(v => v.classList.toggle('active', v.id === 'sub-' + b.dataset.sub));
   });
-  $('btn-gen').onclick = () => generate();
-  $('btn-place-base').onclick = () => setPlacingBase(!state.placingBase);
   $('btn-ds-base').onclick = restoreBase;
   $('btn-add-group').onclick = () => { state.groups.push({ name: `Groupe ${String.fromCharCode(65 + state.groups.length)}`, packageM: 10000, days: 5 }); groupsChanged(true); };
   $('btn-solve').onclick = () => (state.stopSolve ? state.stopSolve() : solveHeuristic());
@@ -945,7 +913,7 @@ async function init() {
       if (!typing) { e.preventDefault(); stepVariant(e.key === 'ArrowLeft' ? -1 : 1); return; }
     }
     if (e.key !== 'Escape') return;
-    if (state.placingBase) setPlacingBase(false); else if (state.sel.on) setSelMode(false);
+    if (state.sel.on) setSelMode(false);
   });
   $('map-focus').onchange = (e) => { state.focus = e.target.value; renderMapView(); updateTime(); };
   $('map-all').onchange = () => { renderMapView(); updateTime(); };
