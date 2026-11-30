@@ -47,6 +47,33 @@ le solveur) a été retirée. La branche `main` reste le banc d'essai des solveu
 - **Arrêt moteur** à chaque dépose / reprise (option, active par défaut) et / ou à la base : l'attente moteur coupé est
   gratuite mais chaque redémarrage coûte le prix d'un démarrage ; l'heuristique ne coupe que si c'est moins cher que le
   standby ou le vol d'attente, et le vérificateur le contrôle.
+- **Contraintes entre groupes** (onglet *Planification*, carte *Contraintes entre groupes*, désactivées par défaut) :
+  - **Skier les mêmes itinéraires les uns après les autres** : tous les groupes skient la même liste d'itinéraires, dans
+    le même ordre ; un groupe à l'objectif plus élevé en skie un ou plusieurs de plus, en fin de liste. Le recuit
+    travaille alors sur la liste commune (`sol.common`) ; chaque groupe skie le début de la liste qu'il lui faut pour
+    son objectif (`convoySeqs` dans `js/solver.js`). L'ordre de passage des groupes sur chaque itinéraire reste libre.
+    Les groupes se suivent de quelques minutes : *Une descente = un seul groupe à la fois* est alors sans effet (grisé) —
+    avec un seul hélico, deux déposes au même sommet sont de toute façon séparées d'au moins une rotation (≥ 12 min).
+  - **Toujours le même groupe en premier sur un nouvel itinéraire** (avec la précédente), groupe au choix (typiquement
+    celui du lead guide) : il skie toute la liste, et le décodeur ne dépose un autre groupe au sommet d'un itinéraire
+    qu'une fois ce groupe déposé dessus.
+  - **Pique-nique commun** : heure approximative, tolérance ± et durée. Tous les groupes se rejoignent au fond d'un même
+    itinéraire (choisi par l'optimisation, `sol.pkRun` ; l'exclusivité des descentes ne s'y applique pas) : chacun y arrive dans la fenêtre heure ± tolérance (dépose
+    retardée au besoin), attend les autres, puis le pique-nique dure au moins la durée indiquée une fois le dernier
+    arrivé ; l'hélico est libre pendant ce temps (moteur coupé, plein…). Ensuite il reprend les groupes un par un :
+    l'attente au fond tolérée après le pique-nique est allongée de l'écart entre la première et la dernière arrivée.
+    Segment vert *Pique-nique* dans le planning, carte *Pique-nique* dans les indicateurs.
+  - Vérifiées par le vérificateur indépendant ; en exploitation, la suite de la journée les respecte aussi (itinéraires
+    déjà ouverts que les groupes en retard doivent encore skier, groupe de tête, groupes déjà arrivés au pique-nique ;
+    le pique-nique est considéré fait dès qu'un groupe en est reparti).
+  - **À savoir** (jeu de base, 4 groupes, un seul hélico) : quand les groupes se suivent, l'hélico fait un tour de
+    4 rotations (~70 min) pendant qu'un groupe skie ~25 min ; chaque groupe attend donc ~40 min au fond, au-delà de
+    l'attente max par défaut (20 min). Avec *mêmes itinéraires* seuls, l'optimisation s'en sort en échelonnant les
+    départs du matin (attente à la base, non limitée) : faisable, ~CHF 3 550 au lieu de ~3 400 (~3 850 avec groupe de
+    tête). Le pique-nique seul est faisable (~CHF 3 650). Les trois ensemble obligent à regrouper tout le monde : il faut
+    relever l'attente max au fond (~60 min), et avec 45 min de pique-nique la journée 9 h – 15 h est trop courte de
+    ~15 min (faisable jusqu'à 15 h 30 : ~CHF 3 900). Les contraintes non tenues sont signalées (vérificateur, alertes de
+    l'exploitation).
 - **Vérification indépendante** de chaque planning (continuité, durées de vol, standby ≤ 5 min, chargement 6 min,
   dénivelé, fenêtre horaire, exclusivité des descentes, pleins, recalcul du coût).
 - Carte des descentes (animation de la journée), diagramme de Gantt hélico / groupes, contrôles, groupes, journal des rotations, comparaison.

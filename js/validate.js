@@ -1,5 +1,5 @@
 // Vérification indépendante d'un planning : on relit les segments et on contrôle chaque contrainte.
-import { BASE, refuelParams } from './model.js';
+import { BASE, refuelParams, convoyParams, picnicParams } from './model.js';
 
 const EPS = 1e-6;
 
@@ -121,7 +121,8 @@ export function validateSchedule(inst, sch) {
   if (p.maxClientWait > 0) {
     const e = [];
     sch.groupSeg.forEach((segs, g) => segs.forEach(s => {
-      if (s.type === 'wait' && s.from !== BASE && s.t1 - s.t0 > p.maxClientWait + EPS) e.push(`${gname(inst, g)} attend ${(s.t1 - s.t0).toFixed(0)} min à ${fmt(s.t0)}`);
+      // Après le pique-nique (allow) : départs échelonnés comme les arrivées, attente tolérée allongée d'autant.
+      if (s.type === 'wait' && s.from !== BASE && s.t1 - s.t0 > p.maxClientWait + (s.allow ?? 0) + EPS) e.push(`${gname(inst, g)} attend ${(s.t1 - s.t0).toFixed(0)} min à ${fmt(s.t0)}`);
     }));
     add(`Attente des clients au fond ≤ ${p.maxClientWait} min`, e);
   }
@@ -151,16 +152,66 @@ export function validateSchedule(inst, sch) {
     });
     add('Un groupe ne refait pas la même descente dans la journée', e);
   }
-  if (p.exclusiveRuns) {
+  // Sans effet quand les groupes se suivent sur les mêmes itinéraires, ni sur l'itinéraire du pique-nique (ils s'y rejoignent).
+  if (p.exclusiveRuns && !p.sameRuns) {
     const e = [];
     const ski = [];
-    sch.groupSeg.forEach((segs, g) => segs.forEach(s => { if (s.type === 'ski') ski.push({ g, r: s.run, land: s.t0 - p.unloadMin, t1: s.t1 }); }));
+    const pkSeg = picnicParams(p) ? sch.groupSeg.flat().find(s => s.type === 'picnic') : null;
+    const pkRun = pkSeg ? pkSeg.from - 1 - R : -1;
+    sch.groupSeg.forEach((segs, g) => segs.forEach(s => { if (s.type === 'ski' && s.run !== pkRun) ski.push({ g, r: s.run, land: s.t0 - p.unloadMin, t1: s.t1 }); }));
     for (let i = 0; i < ski.length; i++) for (let j = i + 1; j < ski.length; j++) {
       const a = ski[i], b = ski[j];
       if (a.r === b.r && a.land < b.t1 - EPS && b.land < a.t1 - EPS)
         e.push(`${inst.dataset.runs[a.r].code} : ${gname(inst, a.g)} et ${gname(inst, b.g)} en même temps`);
     }
     add('Une descente n’est occupée que par un groupe à la fois', e);
+  }
+  // 8b. Mêmes itinéraires, les uns après les autres : les descentes de chaque groupe sont le début d'une même liste.
+  const conv = convoyParams(p, G);
+  if (conv) {
+    const e = [], lists = sch.groupSeg.map(segs => segs.filter(s => s.type === 'ski').map(s => s.run));
+    const ref = lists.reduce((a, b) => (b.length > a.length ? b : a), []);
+    lists.forEach((l, g) => {
+      const k = l.findIndex((r, i) => r !== ref[i]);
+      if (k >= 0) e.push(`${gname(inst, g)} : ${inst.dataset.runs[l[k]].code} au lieu de ${inst.dataset.runs[ref[k]].code} (${k + 1}e itinéraire)`);
+    });
+    add('Tous les groupes skient les mêmes itinéraires, dans le même ordre', e);
+    // Groupe de tête : premier déposé au sommet de chaque itinéraire qu'il skie, les autres ne skient que ceux-là.
+    if (conv.lead >= 0) {
+      const e2 = [], first = new Map();
+      sch.groupSeg.forEach((segs, g) => segs.forEach(s => {
+        if (s.type !== 'ski') return;
+        const f = first.get(s.run);
+        if (!f || s.t0 < f.t0 - EPS) first.set(s.run, { g, t0: s.t0 });
+      }));
+      for (const [r, f] of first) if (f.g !== conv.lead) e2.push(`${inst.dataset.runs[r].code} ouvert par ${gname(inst, f.g)}`);
+      add(`${gname(inst, conv.lead)} ouvre toujours chaque nouvel itinéraire`, e2);
+    }
+  }
+  // 8c. Pique-nique commun : tous les groupes au fond du même itinéraire, dernier arrivé dans la fenêtre, durée tenue.
+  const pk = picnicParams(p);
+  if (pk) {
+    const e = [], segsP = [];
+    sch.groupSeg.forEach((segs, g) => {
+      const ps = segs.map((s, i) => ({ s, i })).filter(x => x.s.type === 'picnic');
+      if (!segs.length) return;
+      if (ps.length !== 1) { e.push(`${gname(inst, g)} : ${ps.length ? ps.length + ' pique-niques' : 'pas de pique-nique'}`); return; }
+      const { s, i } = ps[0], prev = segs[i - 1];
+      if (!prev || prev.type !== 'ski' || Math.abs(prev.t1 - s.t0) > EPS || prev.to !== s.from) e.push(`${gname(inst, g)} : pique-nique ailleurs qu’au fond de sa descente`);
+      segsP.push({ g, s });
+    });
+    if (segsP.length) {
+      const node = segsP[0].s.from, last = Math.max(...segsP.map(x => x.s.t0)), end = segsP[0].s.t1;
+      for (const { g, s } of segsP) {
+        if (s.from !== node) e.push(`${gname(inst, g)} : pas au même endroit`);
+        if (Math.abs(s.t1 - end) > EPS) e.push(`${gname(inst, g)} : repart à ${fmt(s.t1)} au lieu de ${fmt(end)}`);
+        if (s.t0 < pk.T - pk.tol - EPS) e.push(`${gname(inst, g)} arrive à ${fmt(s.t0)}, avant ${fmt(pk.T - pk.tol)}`);
+      }
+      if (last > pk.T + pk.tol + EPS) e.push(`tous arrivés à ${fmt(last)}, après ${fmt(pk.T + pk.tol)}`);
+      if (end - last < pk.dur - EPS) e.push(`pique-nique de ${(end - last).toFixed(0)} min < ${pk.dur} min`);
+      const where = node > R ? inst.dataset.runs[node - 1 - R].code : '?';
+      add(`Pique-nique commun vers ${fmt(pk.T)} ± ${pk.tol} min, ${pk.dur} min : ${segsP.length ? `fond ${where}, ${fmt(last)}–${fmt(end)}` : ''}`, e);
+    } else add(`Pique-nique commun vers ${fmt(pk.T)}`, e.length ? e : ['aucun pique-nique']);
   }
   // 9. Coût recalculé depuis les segments.
   {

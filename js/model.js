@@ -101,6 +101,9 @@ export const WAIT_PENALTY = { fixed: 1500, perUnit: 100 };        // par attente
 export const CLOSED_PENALTY = 5000;                                // par passage sur une descente hors du jour
 export const REPEAT_PENALTY = 5000;                                // par descente refaite par le même groupe dans la journée
 export const FUEL_PENALTY = { fixed: 1500, perUnit: 100 };         // vol sans plein au-delà de l'autonomie, par min de dépassement
+export const PICNIC_PENALTY = { fixed: 1500, perUnit: 100 };       // pique-nique après la fenêtre, par min de retard
+export const PICNIC_MISS_PENALTY = 20000;                          // par groupe absent du pique-nique
+export const LEAD_PENALTY = 5000;                                  // par itinéraire ouvert par un autre groupe que celui de tête
 const VISIT_MARGIN = 10;     // min : passage base d'un groupe, marge pour la reprise au fond (l'hélico peut être occupé)
 const VISIT_BOOST = 60;      // min : priorité du groupe qui doit rentrer à la base (passage demandé)
 
@@ -128,6 +131,26 @@ export function planChanges(seq, ref) {
 export function refuelParams(p) {
   if (!(p.autonomyMin > 0)) return null;
   return { max: p.autonomyMin, dur: Math.max(0, p.refuelMin ?? 0), off: p.refuelEngineOff !== false };
+}
+
+/**
+ * Mêmes itinéraires pour tous les groupes, les uns après les autres (params.sameRuns) : { lead } — lead = groupe qui
+ * ouvre toujours chaque nouvel itinéraire (params.leadFirst), -1 sinon. null si la contrainte est inactive.
+ */
+export function convoyParams(p, G) {
+  if (!p.sameRuns) return null;
+  const l = Math.round(+p.leadGroup);
+  return { lead: p.leadFirst && l >= 0 && l < G ? l : -1 };
+}
+
+/**
+ * Pique-nique commun (params.picnic) : tous les groupes se rejoignent au fond d'un même itinéraire (le dernier skié avant
+ * le pique-nique, choisi par l'optimisation). T : heure approximative, tol : tolérance ±, dur : durée une fois tous arrivés.
+ * null si la contrainte est inactive.
+ */
+export function picnicParams(p) {
+  if (!p.picnic) return null;
+  return { T: p.picnicTime ?? 720, tol: Math.max(0, p.picnicTol ?? 30), dur: Math.max(0, p.picnicMin ?? 45) };
 }
 
 // Décodeur : la boucle interne (chaque groupe à chaque étape) n'alloue aucun objet — c'est ~85 % du temps du recuit, et
@@ -179,6 +202,12 @@ function option(p, N, tau, restart, rf, o, ready, gr, prioG, lam, urg, visitBase
  * Ravitaillement : le plein se fait à la base, hélico vide, en allant chercher le groupe suivant (avant qu'il embarque),
  * à n'importe quel moment. Obligatoire avant une rotation qui, retour à la base compris, dépasserait l'autonomie ;
  * sinon retenu s'il est assez intéressant : bonus fuelGain (min, réglé par le recuit) × part de l'autonomie consommée.
+ * Groupe de tête (params.sameRuns + leadFirst) : un autre groupe n'est déposé au sommet d'un itinéraire qu'une fois le
+ * groupe de tête déposé sur celui-ci (sinon, faute d'autre choix, rotation pénalisée). Les séquences « mêmes itinéraires »
+ * sont construites par le solveur (préfixes d'une même liste, voir convoySeqs dans js/solver.js).
+ * Pique-nique (params.picnic) : sol.pkRun = itinéraire au fond duquel tous les groupes se rejoignent. Chaque groupe y
+ * arrive au plus tôt à T − tol (dépose retardée au besoin) ; arrivé, il attend les autres ; quand tous y sont (P = dernière
+ * arrivée), le pique-nique dure dur minutes, puis les groupes repartent. Pénalités : P > T + tol, groupe sans pkRun.
  */
 export function decode(inst, sol, record = false) {
   const p = inst.params, N = inst.N, tau = inst.tau, R = inst.R, st = inst.start;
@@ -187,7 +216,8 @@ export function decode(inst, sol, record = false) {
   // Tableaux de travail réutilisés d'un décodage à l'autre (gardés sur l'instance).
   let B = inst._decodeBuf;
   if (!B || B.G !== G) B = inst._decodeBuf = { G, gK: new Int32Array(G), gReady: new Float64Array(G), gLoc: new Int32Array(G),
-    gDone: new Uint8Array(G), gVert: new Float64Array(G), gEnd: new Float64Array(G), occEnd: new Float64Array(R) };
+    gDone: new Uint8Array(G), gVert: new Float64Array(G), gEnd: new Float64Array(G), occEnd: new Float64Array(R),
+    opened: new Uint8Array(R), pkState: new Int8Array(G), pkK: new Int32Array(G), pkArr: new Float64Array(G), pkAllow: new Float64Array(G) };
   const gK = B.gK.fill(0), gReady = B.gReady.fill(p.dayStart), gLoc = B.gLoc.fill(0);
   const gDone = B.gDone.fill(0), gVert = B.gVert.fill(0), gEnd = B.gEnd.fill(p.dayStart);
   const occEnd = B.occEnd.fill(-1e9);
@@ -221,6 +251,56 @@ export function decode(inst, sol, record = false) {
     if (gDone[g]) continue;
     if (seqs[g].length === 0 && gLoc[g] === BASE) gDone[g] = 1; else pending++;
   }
+  // Groupe de tête : itinéraires qu'il a déjà ouverts (journée en cours : skiés ou en cours). Plus de contrainte s'il a fini.
+  const cv = convoyParams(p, G);
+  let lead = cv ? cv.lead : -1, leadViol = 0;
+  if (lead >= 0 && (gDone[lead] || st?.groups[lead].noMore)) lead = -1;
+  const opened = lead >= 0 ? B.opened.fill(0) : null;
+  if (opened && st) { const sk = st.groups[lead].skied; for (let r = 0; r < R; r++) if (sk[r]) opened[r] = 1; }
+  // Pique-nique : pkState 0 = pas encore arrivé (pique-nique après la rotation d'indice pkK), 1 = arrivé, attend les
+  // autres (depuis pkArr), 2 = hors pique-nique (fait, ou groupe qui ne participe pas).
+  const pk = picnicParams(p), sp = st?.picnic;
+  const pkOn = !!pk && !sp?.done;
+  const pkState = B.pkState.fill(2), pkK = B.pkK.fill(-1), pkArr = B.pkArr, pkAllow = B.pkAllow.fill(0);
+  const pkRun = pkOn ? (sp && sp.run >= 0 ? sp.run : sol.pkRun ?? -1) : -1;
+  const pkNext = record && pkOn ? new Array(G).fill(null) : null;   // pique-nique à noter sur la rotation suivante
+  let pkMiss = 0, pkLate = 0, pkWait = 0, picnic = null;
+  const pkGain = sol.pkGain ?? 10;
+  // Une descente = un seul groupe à la fois : sauf entre groupes qui se suivent (mêmes itinéraires) et sur l'itinéraire
+  // du pique-nique, où ils se rejoignent — ils se suivent alors d'au moins une rotation d'hélico (≥ chargement +
+  // déchargement), soit quelques minutes.
+  const excl = !!p.exclusiveRuns && !p.sameRuns;
+  if (pkOn) {
+    for (let g = 0; g < G; g++) {
+      if (gDone[g] || st?.groups[g].noMore) continue;
+      const a = sp?.arrived?.[g];
+      if (a != null) { pkState[g] = 1; pkArr[g] = a; pkWait++; continue; }
+      const i = pkRun >= 0 ? seqs[g].indexOf(pkRun) : -1;
+      if (i < 0) { pkMiss++; continue; }
+      pkState[g] = 0; pkK[g] = i;
+    }
+  }
+  /** Tous les groupes attendus sont arrivés (force : on n'attend plus personne) : le pique-nique commence. */
+  const pkRelease = (force = false) => {
+    if (!pkWait) return;
+    let P = -Infinity, first = Infinity;
+    for (let g = 0; g < G; g++) {
+      if (pkState[g] === 0 && !gDone[g] && !force) return;
+      if (pkState[g] === 1) { if (pkArr[g] > P) P = pkArr[g]; if (pkArr[g] < first) first = pkArr[g]; }
+    }
+    // Après le pique-nique, l'hélico reprend les groupes un par un : l'attente au fond tolérée est allongée de l'écart
+    // entre la première et la dernière arrivée (ils sont repartis comme ils sont arrivés).
+    const end = P + pk.dur, spread = P - first;
+    pkLate += Math.max(0, P - pk.T - pk.tol);
+    picnic = { run: pkRun, start: P, end, node: 1 + R + pkRun, first };
+    for (let g = 0; g < G; g++) if (pkState[g] === 1) {
+      pkState[g] = 2; if (gReady[g] < end) gReady[g] = end;
+      pkAllow[g] = spread;
+      if (pkNext) pkNext[g] = { t0: pkArr[g], t1: end, spread };
+    }
+    pkWait = 0;
+  };
+  if (pkOn) pkRelease();
   /** Passage base demandé fait à l'instant `at` (hélico à la base) : arrêt moteur coupé, puis redémarrage. */
   const doStop = (at) => {
     if (record) lifts.push({ group: -1, from: BASE, to: BASE, start: at, end: at + stop.dur, run: -1, stop: true });
@@ -231,19 +311,33 @@ export function decode(inst, sol, record = false) {
 
   while (pending > 0) {
     let bS = Infinity, bg = -1, bStart = 0, bC = 0, bStop = -1, bD = BASE, bVisit = false, bRef = -1, bFuel = 0;
-    let bHl = BASE, bHs = false, bGap = 0;                // d'où part l'hélico pour la rotation retenue (attente : record)
+    let bHl = BASE, bHs = false, bGap = 0, bViol = false;  // d'où part l'hélico pour la rotation retenue (attente : record)
+    // 2e passage (aucun groupe disponible) : itinéraire pas encore ouvert par le groupe de tête accepté, pénalisé ;
+    // 3e : pique-nique commencé sans attendre les absents (garde-fou).
+    for (let pass = 0; pass < 3 && bg < 0; pass++) {
+    if (pass === 2) { if (pkOn) pkRelease(true); else break; }
     for (let g = 0; g < G; g++) {
-      if (gDone[g] || (carry >= 0 && g !== carry)) continue;
+      if (gDone[g] || (carry >= 0 && g !== carry) || pkState[g] === 1) continue;
       const o = gLoc[g], seq = seqs[g], k = gK[g], lm = g === carry ? 0 : p.loadMin;
       let d = k < seq.length ? 1 + seq[k] : BASE;
       let fl = tau[o * N + d];
       let ready = gReady[g], visit = false;
-      if (d !== BASE && p.exclusiveRuns) ready = Math.max(ready, occEnd[d - 1] - lm - fl);
+      if (d !== BASE && excl && d - 1 !== pkRun) ready = Math.max(ready, occEnd[d - 1] - lm - fl);
       if (gVisit[g] && d !== BASE) {
         // Passage base du groupe : fait maintenant si, après la descente suivante, le groupe arriverait trop tard à la base.
         const r = d - 1, a0 = Math.max(ready, hT + tau[hL * N + o]);
         const atBase = a0 + lm + fl + p.unloadMin + inst.ski[r] + VISIT_MARGIN + p.loadMin + tau[(1 + R + r) * N];
         if (atBase > gVisit[g].by + 1e-9) { d = BASE; fl = tau[o * N]; ready = gReady[g]; visit = true; }
+      }
+      // Groupe de tête : itinéraire pas encore ouvert par lui (sauf descente imposée par le pilote, groupe à bord).
+      const viol = !!opened && g !== lead && g !== carry && d !== BASE && !opened[d - 1] && !(st && k === 0 && st.groups[g].next === d - 1);
+      if (viol && pass === 0) continue;
+      // Rotation vers l'itinéraire du pique-nique : arrivée au fond au plus tôt à T − tol. Retardée par là, elle n'est pas
+      // urgente (le bonus d'urgence, qui croît avec l'attente, ferait sinon attendre l'hélico au lieu de servir les autres).
+      let urgG = urg;
+      if (pkState[g] === 0 && k === pkK[g] && d !== BASE) {
+        const rel = pk.T - pk.tol - (lm + fl + p.unloadMin + inst.ski[d - 1]);
+        if (rel > ready) { ready = rel; if (rel > hT + tau[hL * N + o]) urgG = 0; }
       }
       let hl = hL, ht = hT, hs = hStarted, pre = 0, stopAt = -1;
       if (stop && g !== carry) {
@@ -256,8 +350,10 @@ export function decode(inst, sol, record = false) {
         }
       }
       const back = tau[d * N], f0 = stopAt >= 0 ? 0 : fuel;   // vol depuis le dernier plein (passage base = plein)
-      const gr = gReady[g], prioG = prio ? prio[g] : 0, visitBase = !!gVisit[g] && d === BASE;
-      let s1 = option(p, N, tau, restart, rf, o, ready, gr, prioG, lam, urg, visitBase, fl, back, hl, ht, hs, pre, f0);
+      // Pique-nique : priorité aux groupes qui ont encore le plus de descentes à faire avant (arrivées resserrées).
+      const gr = gReady[g], visitBase = !!gVisit[g] && d === BASE;
+      const prioG = (prio ? prio[g] : 0) - (pkState[g] === 0 ? pkGain * (pkK[g] - k) : 0);
+      let s1 = option(p, N, tau, restart, rf, o, ready, gr, prioG, lam, urgG, visitBase, fl, back, hl, ht, hs, pre, f0);
       let st1 = oStart, c1 = oCost, fu1 = oFuel, ov1 = oOver, gap1 = oGap, hl1 = hl, hs1 = hs, ref1 = -1;
       const u1 = oUrg;
       // Pas de plein d'abord tant que le vol depuis le dernier plein ne dépasse pas le retour à la base (l'hélico vient
@@ -269,15 +365,18 @@ export function decode(inst, sol, record = false) {
         const dB = tau[hl * N], at = ht + dB;
         // Le plein retarde la reprise : il ne doit pas rendre le groupe plus urgent (avec urgency > 1, le bonus d'urgence
         // croît plus vite que l'heure de reprise, et un plein inutile serait préféré, puis refait juste après — boucle).
-        let s2 = option(p, N, tau, restart, rf, o, ready, gr, prioG, lam, urg, visitBase, fl, back,
+        let s2 = option(p, N, tau, restart, rf, o, ready, gr, prioG, lam, urgG, visitBase, fl, back,
           BASE, at + rf.dur, !rf.off, pre + p.flyRate * dB + (rf.off ? 0 : p.standbyRate * rf.dur), 0);
         s2 += oUrg - u1;
         if (ov1 > 1e-9 ? oOver < ov1 - 1e-9 : s2 - fuelGain * f0 / rf.max < s1) {
           s1 = s2; st1 = oStart; c1 = oCost; fu1 = oFuel; ov1 = oOver; gap1 = oGap; hl1 = BASE; hs1 = !rf.off; ref1 = at;
         }
       }
-      if (s1 < bS) { bS = s1; bg = g; bStart = st1; bC = c1; bStop = stopAt; bD = d; bVisit = visit; bRef = ref1; bFuel = fu1; bHl = hl1; bHs = hs1; bGap = gap1; }
+      if (s1 < bS) { bS = s1; bg = g; bStart = st1; bC = c1; bStop = stopAt; bD = d; bVisit = visit; bRef = ref1; bFuel = fu1; bHl = hl1; bHs = hs1; bGap = gap1; bViol = viol; }
     }
+    }
+    if (bg < 0) break;                                       // garde-fou : plus aucun groupe à servir
+    if (bViol) leadViol++;
     const g = bg, o = gLoc[g], seq = seqs[g], k = gK[g], d = bD, carried = g === carry, lm = carried ? 0 : p.loadMin;
     carry = -1;
     const fl = tau[o * N + d];
@@ -293,12 +392,18 @@ export function decode(inst, sol, record = false) {
     cost += bC - p.clientWaitPenalty * (bStart - gReady[g])
       + p.standbyRate * (lm + p.unloadMin) + p.flyRate * fl;
     clientWait += bStart - gReady[g];
-    if (p.maxClientWait > 0 && o !== BASE && bStart - gReady[g] > p.maxClientWait + 1e-9) {   // départs du matin échelonnés
-      const ex = bStart - gReady[g] - p.maxClientWait;
+    const maxW = p.maxClientWait + pkAllow[g];             // après le pique-nique : départs échelonnés
+    pkAllow[g] = 0;
+    if (p.maxClientWait > 0 && o !== BASE && bStart - gReady[g] > maxW + 1e-9) {   // départs du matin échelonnés
+      const ex = bStart - gReady[g] - maxW;
       waitExcess += ex; waitPen += WAIT_PENALTY.fixed + WAIT_PENALTY.perUnit * ex;
     }
     const pause = bVisit ? gVisit[g].dur : 0;
-    if (record) lifts.push({ group: g, from: o, to: d, start: bStart, end, run: d === BASE ? -1 : d - 1, wait: waitPlan(inst, bHl, bHs, o, bGap), readyAt: gReady[g], ...(bVisit ? { visit: true, pause } : {}), ...(carried ? { carry: true } : {}) });
+    if (record) {
+      lifts.push({ group: g, from: o, to: d, start: bStart, end, run: d === BASE ? -1 : d - 1, wait: waitPlan(inst, bHl, bHs, o, bGap), readyAt: gReady[g], ...(bVisit ? { visit: true, pause } : {}), ...(carried ? { carry: true } : {}),
+        ...(pkNext?.[g] ? { picnic: pkNext[g] } : {}) });
+      if (pkNext) pkNext[g] = null;
+    }
     hT = end; hL = d; hStarted = true;
     if (d === BASE && stop) doStop(end);                     // l'hélico est à la base : l'arrêt demandé se fait maintenant
     if (d === BASE && gVisit[g]) { visitLate += Math.max(0, end - p.unloadMin - gVisit[g].by); gVisit[g] = null; }
@@ -314,7 +419,10 @@ export function decode(inst, sol, record = false) {
       gLoc[g] = 1 + R + r;
       occEnd[r] = end + inst.ski[r];
       gK[g] = k + 1;
+      if (opened && g === lead) opened[r] = 1;
+      if (pkState[g] === 0 && k === pkK[g]) { pkState[g] = 1; pkArr[g] = gReady[g]; pkWait++; }
     }
+    if (pkWait) pkRelease();
   }
   // Passage base encore dû (plus de rotation) : au retour à la base.
   if (stop) { cost += p.flyRate * tau[hL * N]; doStop(hT + tau[hL * N]); }
@@ -332,10 +440,13 @@ export function decode(inst, sol, record = false) {
   if (stopLate > 1e-9) penalty += LATE_PENALTY.fixed + LATE_PENALTY.perUnit * stopLate;
   if (visitLate > 1e-9) penalty += LATE_PENALTY.fixed + LATE_PENALTY.perUnit * visitLate;
   if (fuelOver > 1e-9) penalty += FUEL_PENALTY.fixed + FUEL_PENALTY.perUnit * fuelOver;
+  if (pkLate > 1e-9) penalty += PICNIC_PENALTY.fixed + PICNIC_PENALTY.perUnit * pkLate;
+  penalty += PICNIC_MISS_PENALTY * pkMiss + LEAD_PENALTY * leadViol;
   // Stabilité (exploitation) : chaque modification du plan précédent coûte changePenalty ; un nouveau plan n'est retenu
   // que s'il fait gagner davantage.
   const change = inst.ref && p.changePenalty > 0 ? p.changePenalty * planChanges(sol.seq, inst.ref) : 0;
-  return { cost, penalty, change, f: cost + penalty + change, shortfall, late, stopLate, visitLate, feasible: shortfall < 1e-6 && late < 1e-6 && waitExcess < 1e-6 && !closed && !repeats && stopLate < 1e-6 && visitLate < 1e-6 && fuelOver < 1e-6, lifts, clientWait, waitExcess, closed, repeats, fuelOver, refuels };
+  return { cost, penalty, change, f: cost + penalty + change, shortfall, late, stopLate, visitLate, feasible: shortfall < 1e-6 && late < 1e-6 && waitExcess < 1e-6 && !closed && !repeats && stopLate < 1e-6 && visitLate < 1e-6 && fuelOver < 1e-6 && pkLate < 1e-6 && !pkMiss && !leadViol, lifts, clientWait, waitExcess, closed, repeats, fuelOver, refuels,
+    picnic, pkLate, pkMiss, leadViol };
 }
 
 /**
@@ -419,7 +530,11 @@ export function buildSchedule(inst, lifts) {
     let t = sg ? sg.ready : p.dayStart, loc = sg ? sg.loc : BASE;
     if (sg) { gVert[g] = sg.vert; gEnd[g] = sg.end ?? sg.ready; }
     for (const l of L) {
-      if (l.start > t + 1e-9) { groupSeg[g].push({ type: 'wait', t0: t, t1: l.start, from: loc, to: loc }); gWait[g] += l.start - t; }
+      if (l.picnic && l.picnic.t1 > t + 1e-9) {        // pique-nique commun (attente des autres comprise), puis il repart
+        groupSeg[g].push({ type: 'picnic', t0: t, t1: l.picnic.t1, from: loc, to: loc, start: Math.max(t, l.picnic.t1 - (p.picnicMin ?? 0)) });
+        t = l.picnic.t1;
+      }
+      if (l.start > t + 1e-9) { groupSeg[g].push({ type: 'wait', t0: t, t1: l.start, from: loc, to: loc, ...(l.picnic ? { allow: l.picnic.spread } : {}) }); gWait[g] += l.start - t; }
       const te = l.start + (l.carry ? 0 : p.loadMin) + tau[l.from * N + l.to] + p.unloadMin;
       groupSeg[g].push({ type: 'heli', t0: l.start, t1: te, from: l.from, to: l.to });
       t = te; loc = l.to;
@@ -472,7 +587,7 @@ export function planProfile(inst, lifts) {
     const g = l.group;
     if (g < 0) continue;
     if (l.start < first[g]) first[g] = l.start;
-    if (ready[g] >= 0 && l.from !== BASE) clientWait[g] += Math.max(0, l.start - ready[g]);
+    if (ready[g] >= 0 && l.from !== BASE) clientWait[g] += Math.max(0, l.start - Math.max(ready[g], l.picnic ? l.picnic.t1 : 0));
     if (l.end > end[g]) end[g] = l.end;
     if (l.to !== BASE && !l.visit) { const r = l.to - 1; pairs.push(g * R + r); ready[g] = l.end + inst.ski[r]; }
     else ready[g] = -1;                              // à la base : pas d'attente « au fond »

@@ -511,7 +511,10 @@ function groupStatusText(g, v = view) {
   if (s.status === 'done') return 'journée terminée';
   if (s.status === 'onboard') return `à bord → ${s.dest >= 0 ? runLabel(s.dest) : 'base'}`;
   if (s.status === 'base') return t < s.ready ? `pause à la base jusqu’à ${fmt(s.ready)}` : s.vert > 0 ? 'à la base' : 'à la base · pas encore parti';
-  if (t < s.ready) return `ski ${runLabel(s.run)} · en bas ~${fmt(s.ready)}`;
+  const pk = v.d?.picnic;                                // pique-nique commun au fond de cet itinéraire
+  const atPk = pk && s.run === pk.run && s.loc === pk.node && t < pk.end + 1;
+  if (t < s.ready) return `ski ${runLabel(s.run)} · en bas ~${fmt(s.ready)}${atPk ? ` · 🧺 pique-nique jusqu’à ${fmt(pk.end)}` : ''}`;
+  if (atPk) return t < pk.start ? `🧺 pique-nique au fond ${runLabel(s.run)} · attend les autres groupes (tous là ~${fmt(pk.start)})` : `🧺 pique-nique au fond ${runLabel(s.run)} jusqu’à ${fmt(pk.end)}`;
   return `attend au fond ${runLabel(s.run)} depuis ${Math.round(t - s.ready)} min`;
 }
 

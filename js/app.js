@@ -1,17 +1,18 @@
 import { generateDataset, DEFAULT_GROUPS, DEFAULT_PARAMS } from './data.js';
-import { buildInstance, decode, buildSchedule, nodeLabel, refuelParams, BASE, planProfile } from './model.js';
-import { selectVariants } from './solver.js';
+import { buildInstance, decode, buildSchedule, nodeLabel, refuelParams, picnicParams, BASE, planProfile } from './model.js';
+import { selectVariants, shapeSol } from './solver.js';
 import { validateSchedule, fmt } from './validate.js';
 import { createMapView, drawMap, updateMap, fitActive, setAreaTool, renderGantt, HELI_COLOR, GROUP_COLORS, SEG_STYLE } from './render.js';
 import { DEFAULT_ORIGIN, loadDEM, generateTerrainDataset, toLatLon } from './terrain.js';
 import { initOps, showOps, plansChanged } from './ops-ui.js';
+import { planCopy } from './ops.js';
 import { listPlans, savePlan } from './plans.js';
 
 const $ = (id) => document.getElementById(id);
 const chf = (x) => 'CHF ' + Math.round(x).toLocaleString('fr-CH').replace(/ |\s/g, '’');
 // Onglet Paramètres : hélicoptère (tarifs, vitesses, chargement, autonomie, plein) ; Planification : journée.
 const PARAM_KEYS = ['flyRate', 'standbyRate', 'maxStandby', 'heliStartCost', 'loadMin', 'unloadMin', 'heliSpeedKmh', 'climbRate', 'flightOverhead', 'clientWaitPenalty', 'maxClientWait',
-  'autonomyMin', 'refuelMin'];
+  'autonomyMin', 'refuelMin', 'picnicTol', 'picnicMin'];
 const STORE = 'heliski-planner-prod-v1';
 // Recherche en phases, une chaîne de recuit par cœur dans chaque phase (un seul refroidissement par chaîne). La 1re explore
 // toutes les descentes du jour ; chaque suivante ne cherche que parmi les descentes des poolTop meilleurs plannings
@@ -98,18 +99,38 @@ function bindParams() {
     const e = $('p-' + k); e.value = state.params[k];
     e.onchange = () => { const v = parseFloat(e.value); if (!Number.isNaN(v)) { state.params[k] = v; paramsChanged(); } };
   }
-  for (const k of ['dayStart', 'dayEnd']) {
+  for (const k of ['dayStart', 'dayEnd', 'picnicTime']) {
     const e = $('p-' + k); e.value = fmt(state.params[k]);
     e.onchange = () => { const [h, m] = e.value.split(':').map(Number); if (!Number.isNaN(h)) { state.params[k] = h * 60 + (m || 0); paramsChanged(); } };
   }
-  for (const k of ['exclusiveRuns', 'allowBaseShutdown', 'allowFieldShutdown', 'refuelEngineOff']) {
+  for (const k of ['exclusiveRuns', 'allowBaseShutdown', 'allowFieldShutdown', 'refuelEngineOff', 'sameRuns', 'leadFirst', 'picnic']) {
     const e = $('p-' + k); e.checked = !!state.params[k];
-    e.onchange = () => { state.params[k] = e.checked; paramsChanged(); };
+    e.onchange = () => { state.params[k] = e.checked; syncConstraintForm(); paramsChanged(); };
   }
+  $('p-leadGroup').onchange = (ev) => { state.params.leadGroup = +ev.target.value; paramsChanged(); };
+  fillLeadSelect(); syncConstraintForm();
   bindVariantOpts();
   fillDatasetForm();
   bindDayFilter();
 }
+/** Contraintes entre groupes : groupe de tête (liste des groupes), réglages grisés quand la case n'est pas cochée. */
+function fillLeadSelect() {
+  const sel = $('p-leadGroup'), p = state.params;
+  if (!(p.leadGroup >= 0 && p.leadGroup < state.groups.length)) p.leadGroup = 0;
+  sel.innerHTML = state.groups.map((g, i) => `<option value="${i}">${esc(g.name)}</option>`).join('');
+  sel.value = String(p.leadGroup);
+}
+function syncConstraintForm() {
+  const p = state.params;
+  $('p-leadFirst').closest('.constraint-sub').classList.toggle('off', !p.sameRuns);
+  $('p-leadGroup').disabled = !(p.sameRuns && p.leadFirst);
+  $('p-picnicTime').closest('.constraint-sub').classList.toggle('off', !p.picnic);
+  // Mêmes itinéraires : les groupes se suivent de quelques minutes, l'exclusivité des descentes ne s'applique pas.
+  $('p-exclusiveRuns').disabled = !!p.sameRuns;
+  $('p-exclusiveRuns').closest('label').classList.toggle('muted', !!p.sameRuns);
+  renderLegend();
+}
+
 /** Réglages des variantes : mémorisés ; un changement refait la sélection parmi les plannings du dernier calcul. */
 function bindVariantOpts() {
   const lim = { tolPct: [0, 50], tolChf: [0, 5000], count: [1, 20], mix: [0, 100] };
@@ -150,14 +171,20 @@ function renderGroupsTable() {
     n.onchange = () => { g.name = n.value || `Groupe ${i + 1}`; groupsChanged(); };
     p.onchange = () => { g.packageM = Math.max(0, +p.value || 0); groupsChanged(); };
     d.onchange = () => { g.days = Math.max(1, +d.value || 1); groupsChanged(); };
-    tr.querySelector('button').onclick = () => { if (state.groups.length > 1) { state.groups.splice(i, 1); groupsChanged(true); } };
+    tr.querySelector('button').onclick = () => {
+      if (state.groups.length <= 1) return;
+      state.groups.splice(i, 1);
+      const p = state.params;                          // groupe de tête : suit son groupe (le 1er si c'est lui qui part)
+      if (p.leadGroup > i) p.leadGroup--; else if (p.leadGroup === i) p.leadGroup = 0;
+      groupsChanged(true);
+    };
     tb.appendChild(tr);
   });
 }
 
 function paramsChanged() { save(); rebuild(); reevaluate(); }
 function groupsChanged(structural = false) {
-  save(); renderGroupsTable(); rebuild(); renderDayInfo();
+  save(); renderGroupsTable(); fillLeadSelect(); rebuild(); renderDayInfo();
   if (structural) { state.cur = null; state.results = []; state.variants = null; renderAll(); } else reevaluate();
   renderFocusSelect();
 }
@@ -246,7 +273,14 @@ function setSelAction(a) {
 function reevaluate() {
   state.variants = null;                          // les variantes du dernier calcul ne valent plus pour ces paramètres
   if (state.cur?.sol && state.cur.sol.seq.length === state.inst.groups.length) {
-    const sol = { ...state.cur.sol, seq: state.cur.sol.seq.map(q => q.filter(r => r < state.inst.R && state.inst.open[r])) };
+    // Descentes fermées retirées ; solution remise en forme pour les contraintes entre groupes (mêmes itinéraires,
+    // pique-nique) si elles ont changé.
+    const ok = (r) => r < state.inst.R && state.inst.open[r];
+    const sol = planCopy(state.cur.sol);
+    sol.seq = sol.seq.map(q => q.filter(ok));
+    if (sol.common) sol.common = sol.common.filter(ok);
+    if (sol.pkRun >= 0 && !ok(sol.pkRun)) sol.pkRun = -1;
+    shapeSol(state.inst, sol);
     setSolution({ ...state.cur, sol, lifts: decode(state.inst, sol, true).lifts, stale: true, label: state.cur.label.replace(/ \(réévaluée\)$/, '') + ' (réévaluée)' }, false);
   } else { state.cur = null; renderAll(); }
 }
@@ -260,11 +294,10 @@ function reevaluate() {
 function planSnapshot() {
   const c = state.cur, inst = state.inst;
   if (!c?.sol || !inst || c.sol.seq.length !== inst.groups.length) return null;
-  const { seq, prio, lambda, urgency, fuelGain } = c.sol;
   return {
     dataset: state.ds.isBase ? 'base' : state.ds, params: { ...state.params },
     groups: inst.groups.map(g => ({ name: g.name, target: g.target })), open: [...inst.dayRuns],
-    sol: structuredClone({ seq, prio, lambda, urgency, fuelGain }), cost: c.sch.cost, feasible: c.feasible,
+    sol: planCopy(c.sol), cost: c.sch.cost, feasible: c.feasible,
     label: c.variant != null && state.variants?.list.length > 1 ? `variante ${c.variant + 1} / ${state.variants.list.length}` : '',
   };
 }
@@ -632,11 +665,21 @@ function renderKpis() {
     card('Standby / attente en vol', `${t.standby.toFixed(1)} / ${t.loiter.toFixed(1)} min`),
     card('Démarrages moteur', `${t.starts}`),
     card('Rotations', `${nRot} × ${inst.params.loadMin + inst.params.unloadMin} min sol`),
+    ...(picnicParams(inst.params) ? [card('Pique-nique', picnicText(inst, s))] : []),
     ...(refuelParams(inst.params) ? [card('Pleins', `${t.refuels}${t.refuels ? ` · ${s.heliSeg.filter(x => x.type === 'refuel').map(x => fmt(x.t0)).join(', ')}` : ''}`)] : []),
     card('Dénivelé total', `${vert.toLocaleString('fr-CH')} m`),
     card('Dernier retour base', fmt(lastEnd)),
     card('Temps de calcul', state.cur.seconds != null ? `${state.cur.seconds.toFixed(2)} s` : '—'),
   ].join('');
+}
+
+/** Pique-nique du planning : lieu et heures (tous arrivés → reprise du premier groupe). */
+function picnicText(inst, sch) {
+  const ps = sch.groupSeg.flat().filter(x => x.type === 'picnic');
+  if (!ps.length) return '—';
+  const node = ps[0].from, run = inst.dataset.runs[node - 1 - inst.R];
+  const all = Math.max(...ps.map(x => x.t0)), end = ps[0].t1;
+  return `${run ? 'fond ' + run.code : '?'} · ${fmt(all)}–${fmt(end)}`;
 }
 
 function renderMapView() {
@@ -738,7 +781,8 @@ function renderFocusSelect() {
 
 function renderLegend() {
   const items = [['flight', 'Vol à vide', HELI_COLOR + '73'], ['flightLoaded', 'Vol chargé', HELI_COLOR], ['load', 'Charg./décharg.', '#f6c453'],
-    ['standby', 'Standby', '#f08c2e'], ['loiter', 'Vol d’attente', '#c62f2f'], ['parked', 'Moteur coupé', '#e3e8ef'], ['refuel', 'Plein', '#1aa39a'], ['ski', 'Ski', GROUP_COLORS[0]], ['wait', 'Clients attendent', '#f3c6c6']];
+    ['standby', 'Standby', '#f08c2e'], ['loiter', 'Vol d’attente', '#c62f2f'], ['parked', 'Moteur coupé', '#e3e8ef'], ['refuel', 'Plein', '#1aa39a'], ['ski', 'Ski', GROUP_COLORS[0]], ['wait', 'Clients attendent', '#f3c6c6'],
+    ...(state.params.picnic ? [['picnic', 'Pique-nique', '#9fd18b']] : [])];
   $('gantt-legend').innerHTML = items.map(([k, l, c]) => `<span style="--c:${c}" title="${SEG_STYLE[k].label}">${l}</span>`).join('');
 }
 
