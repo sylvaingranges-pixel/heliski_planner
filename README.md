@@ -237,6 +237,7 @@ Les paramètres *Attente client (CHF/min)* et *Attente max au fond (min)* permet
 | `tools/import_hottimap.mjs` | import des itinéraires HottiMap (`runs.geojson`) → jeu de base |
 | `tests/synthetic.mjs`, `tests/fixtures/lechable-dataset.json` | jeux de test (synthétique, ancien jeu de Le Châble) : tests et bancs d'essai uniquement |
 | `js/render.js`, `js/app.js` | carte, Gantt, interface |
+| `docs/SELECTION.md`, `tools/preselect.mjs`, `tools/bench_preselect.mjs` | règle des guides formalisée (coût au mètre, chaînes fond → sommet), présélection d'itinéraires (prototype, non branché) et banc de comparaison |
 | `js/milp.js`, `js/neos.js`, `lib/highs/`, `netlify/functions/neos.mjs` | MILP / NEOS (banc d'essai, branche `main`, ici restreint à 1 hélico, sans ravitaillement) : tests uniquement |
 | `lib/leaflet/` | Leaflet 1.9.4 (licence BSD-2) |
 
