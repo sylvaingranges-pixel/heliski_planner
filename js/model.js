@@ -204,7 +204,7 @@ function option(p, N, tau, restart, rf, o, ready, gr, prioG, lam, urg, visitBase
  * sinon retenu s'il est assez intéressant : bonus fuelGain (min, réglé par le recuit) × part de l'autonomie consommée.
  * Groupe de tête (params.sameRuns + leadFirst) : un autre groupe n'est déposé au sommet d'un itinéraire qu'une fois le
  * groupe de tête déposé sur celui-ci (sinon, faute d'autre choix, rotation pénalisée). Les séquences « mêmes itinéraires »
- * sont construites par le solveur (préfixes d'une même liste, voir convoySeqs dans js/solver.js).
+ * sont construites par le solveur (préfixes d'une même liste, voir convoySeqs dans js/plan.js).
  * Pique-nique (params.picnic) : sol.pkRun = itinéraire au fond duquel tous les groupes se rejoignent. Chaque groupe y
  * arrive au plus tôt à T − tol (dépose retardée au besoin) ; arrivé, il attend les autres ; quand tous y sont (P = dernière
  * arrivée), le pique-nique dure dur minutes, puis les groupes repartent. Pénalités : P > T + tol, groupe sans pkRun.

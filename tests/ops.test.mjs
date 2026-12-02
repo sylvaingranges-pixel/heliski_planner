@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DEFAULT_GROUPS, DEFAULT_PARAMS } from '../js/data.js';
 import { buildInstance, decode, buildSchedule, planChanges, BASE } from '../js/model.js';
-import { solveSA } from '../js/solver.js';
+import { solveSA } from '../js/solvers/sa/sa.js';
 import {
   newDay, addEvent, addRequest, undoTarget, undoLast, opsView, dueTrigger, applyTrigger, deriveState, dropCandidates, pickupCandidates, nearNode, dayGeo,
   heliPosition, heliMotion, onboardArrival, terrainAlt, redirectCarry, displaySchedule, dayCost, scheduleCostUntil,
@@ -539,4 +539,16 @@ test('exploitation : annuler un embarquement en plein vol (simulation) — l’h
   } });
   assert.ok(day.undidDrop);
   assert.ok(w.maxJump < 0.05, `saut de ${w.maxJump.toFixed(2)} km`);
+});
+
+test('exploitation : ré-optimisation par le solveur de l’exploitation (contrat work, tâche ops), comme la tablette', async () => {
+  const { OPS_SOLVER, loadSolver } = await import('../js/solvers/index.js');
+  const m = await loadSolver(OPS_SOLVER);
+  const { day } = startDay();
+  const now = P.dayStart + 60;
+  const v = opsView(day, ds, now);
+  const task = structuredClone({ ops: v.snap, opts: { iterations: 800, restarts: 1, seed: 3, init: v.plan } });
+  const r = await m.work(task);
+  assert.ok(r.sol?.seq?.length === groups.length && Number.isFinite(r.f) && Number.isFinite(r.cost));
+  assert.ok(r.f <= v.d.f + 1e-6, `${r.f} > ${v.d.f}`);          // jamais moins bon que le plan en cours
 });

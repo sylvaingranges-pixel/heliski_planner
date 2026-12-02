@@ -10,7 +10,7 @@
 // Stabilité : chaque modification du plan précédent coûte params.changePenalty (CHF) dans l'objectif ; un nouveau plan
 // n'est retenu que s'il fait gagner davantage.
 import { buildInstance, decode, buildSchedule, flightTime, refuelParams, picnicParams, BASE } from './model.js';
-import { shapeSol } from './solver.js';
+import { shapeSol } from './plan.js';
 // Destination fermée en cours de vol (itinéraire retiré, vu depuis l'hélico) : le groupe à bord est replanifié depuis la
 // position actuelle de l'hélico (instantané « carry »), et la nouvelle destination est saisie d'office (redirectCarry).
 
