@@ -124,6 +124,25 @@ def table_scenario(runs, sc, lb, bks):
     return out
 
 
+def table_compact(runs, T, lb, bks):
+    """Une ligne par scénario au budget T : coûts moyens conformes par méthode, bornes, meilleur connu."""
+    out = [f'### Vue compacte par scénario, budget {T:g} s (coût moyen des plannings conformes, CHF ; conformes/3)', '',
+           '| Scénario | A recuit | B | C | D | Vol A / D (min) | Attente clients A / D (min) | Meilleure borne | Meilleur connu | Écart prouvé |',
+           '|---|---|---|---|---|---|---|---|---|---|']
+    for sc in sorted({r['scenario'] for r in runs if r['budget'] == T}, key=lambda s: (s.split('-')[-1] != 'std', s)):
+        cell, fly, cw = {}, {}, {}
+        for m in METHODS:
+            rs = [r for r in runs if r['scenario'] == sc and r['budget'] == T and r['method'] == m]
+            ok = [r for r in rs if r['valid']]
+            cell[m] = f"{f0(mean([r['cost'] for r in ok]), 1)} ({len(ok)}/{len(rs)})" if rs else '—'
+            fly[m] = mean([r.get('flyMin') for r in ok]); cw[m] = mean([r.get('clientWait') for r in ok])
+        gap = f"{100 * (bks[sc] - lb[sc]) / bks[sc]:.1f} %" if sc in lb and sc in bks else '—'
+        out.append(f"| {sc} | {cell['A']} | {cell['B']} | {cell['C']} | {cell['D']} | {f0(fly['A'], 1)} / {f0(fly['D'], 1)} | "
+                   f"{f0(cw['A'], 1)} / {f0(cw['D'], 1)} | {f0(lb.get(sc), 1)} | {f0(bks.get(sc), 1)} | {gap} |")
+    out.append('')
+    return out
+
+
 def main():
     runs = load()
     by, scen, lb, bks, incoherent = analyse(runs)
@@ -133,6 +152,7 @@ def main():
     if incoherent:
         L += ['**Incohérence : planning conforme sous la borne**', ''] + [f'- {x}' for x in incoherent] + ['']
     L += ['## Synthèse', '']
+    L += table_compact(runs, 30, lb, bks)
     L += table_global(runs, lambda r: r['level'] == 'std' and r['budget'] <= 30, 'Contraintes standard, toutes tailles')
     for n in (20, 30, 50):
         L += table_global(runs, lambda r, n=n: r['level'] == 'std' and r['n'] == n and r['budget'] <= 30, f'Contraintes standard, {n} descentes')
