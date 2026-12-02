@@ -413,6 +413,7 @@ export function polish(inst, sol, maxPasses = 6, deadline = Infinity) {
           const f = decode(inst, c).f; if (f < bf - 1e-6) { best = c; bf = f; improved = true; continue; }
         }
         for (const r of inst.dayRuns) {
+          if (now() > deadline) return best;
           if (best.seq[g].includes(r) || banned(inst, g, r)) continue;
           if (k < best.seq[g].length) {           // remplacement
             const c = cloneSol(best); c.seq[g][k] = r;
@@ -429,7 +430,9 @@ export function polish(inst, sol, maxPasses = 6, deadline = Infinity) {
       // retrait d'une descente + remplacement d'une autre (moins de rotations, même dénivelé)
       for (let i = 0; i < best.seq[g].length; i++) for (let j = 0; j < best.seq[g].length; j++) {
         if (i === j) continue;
+        if (now() > deadline) return best;
         for (const r of inst.dayRuns) {
+          if (now() > deadline) return best;
           if (best.seq[g].includes(r) || banned(inst, g, r)) continue;
           const c = cloneSol(best); c.seq[g][j] = r; c.seq[g].splice(i, 1);
           const f = decode(inst, c).f; if (f < bf - 1e-6) { best = c; bf = f; improved = true; break; }
@@ -472,6 +475,7 @@ function polishConvoy(inst, sol, maxPasses, deadline) {
       if (now() > deadline) return best;
       if (k < best.common.length && best.common[k] !== pkR() && tryC(c => { c.common.splice(k, 1); })) { improved = true; continue; }
       for (const r of inst.dayRuns) {
+        if (now() > deadline) return best;
         if (best.common.includes(r) || usedRun(inst, r)) continue;
         if (k < best.common.length && tryC(c => { if (c.common[k] === c.pkRun) c.pkRun = r; c.common[k] = r; })) { improved = true; continue; }
         if (tryC(c => { c.common.splice(k, 0, r); })) improved = true;
@@ -564,7 +568,7 @@ export function solveSA(inst, opts = {}) {
         T = T0 * Math.pow(Tend / T0, frac);
         if (opts.onProgress && t - lastProg > 50) {
           lastProg = t;
-          opts.onProgress({ restart: rs, restarts, frac: (rs + frac) / restarts, bestF, curF: cd.f, elapsed: t - t0 });
+          opts.onProgress({ restart: rs, restarts, frac: (rs + frac) / restarts, bestF, curF: cd.f, bestFeas, bestSol: best, elapsed: t - t0 });
         }
       }
       const cand = mutate(inst, cur, rnd);
