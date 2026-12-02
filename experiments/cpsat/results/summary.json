@@ -1,7 +1,7 @@
 {
- "n_runs": 900,
+ "n_runs": 903,
  "lb": {
-  "base-n20-g2-std": 1244.0,
+  "base-n20-g2-std": 1340.0,
   "base-n20-g3-std": 1894.0,
   "base-n20-g4-std": 2454.0,
   "base-n30-g2-std": 1196.0,

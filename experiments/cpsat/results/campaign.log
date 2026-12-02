@@ -941,3 +941,7 @@ CAMPAGNE TERMINEE
 2026-12-02 12:41:56 yaylalar-n20-g4-std      A T=2    rep=1 cost=3725.2 valid=True time=2.0s bound=None status=SA
 2026-12-02 12:41:58 yaylalar-n20-g4-std      B T=2    rep=1 cost=3725.999999999998 valid=True time=2.0s bound=3540.0 status=FEASIBLE
 2026-12-02 12:42:00 yaylalar-n20-g4-std      C T=2    rep=1 cost=None valid=False time=2.0s bound=3422.0 status=UNKNOWN
+2026-12-02 12:52:01 base-n20-g2-std          D T=600  rep=0 cost=1398.3999999999996 valid=True time=600.1s bound=1340.0 status=FEASIBLE
+2026-12-02 13:02:01 base-n20-g3-std          D T=600  rep=0 cost=2106.8 valid=True time=600.1s bound=1894.0 status=FEASIBLE
+2026-12-02 13:12:01 base-n20-g4-std          D T=600  rep=0 cost=2728 valid=True time=600.0s bound=2454.0 status=FEASIBLE
+DEEP_DONE

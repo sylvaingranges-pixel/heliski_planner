@@ -1,6 +1,6 @@
 # Données du banc d’essai CP-SAT (générées par report.py)
 
-900 exécutions, 24 scénarios. Gains appariés par répétition (même scénario, budget et graine). Écart à la meilleure borne = (coût − meilleure borne CP-SAT globale du scénario) / coût : majorant de l’écart à l’optimum.
+903 exécutions, 24 scénarios. Gains appariés par répétition (même scénario, budget et graine). Écart à la meilleure borne = (coût − meilleure borne CP-SAT globale du scénario) / coût : majorant de l’écart à l’optimum.
 
 ## Synthèse
 
@@ -11,7 +11,7 @@
 | avusor-n20-g4-std | 3 437.6 (3/3) | 3 437.6 (3/3) | 4 044.8 (1/3) | 3 437.6 (3/3) | 83.4 / 83.4 | 33.3 / 33.3 | 3 136.4 | 3 437.6 | 8.8 % |
 | avusor-n30-g4-std | 3 267.2 (3/3) | 3 264.8 (3/3) | 4 374.5 (3/3) | 3 267.2 (3/3) | 80.9 / 80.9 | 80.8 / 80.8 | 2 915.2 | 3 251.2 | 10.3 % |
 | avusor-n50-g4-std | 3 081.9 (3/3) | 3 076.8 (3/3) | — (0/3) | 3 081.9 (3/3) | 75.1 / 75.1 | 111.1 / 111.1 | 2 854.4 | 3 073.2 | 7.1 % |
-| base-n20-g2-std | 1 417.2 (3/3) | 1 417.2 (3/3) | 1 420.5 (3/3) | 1 406.9 (3/3) | 28.5 / 28.5 | 15.6 / 18.3 | 1 244.0 | 1 398.4 | 11.0 % |
+| base-n20-g2-std | 1 417.2 (3/3) | 1 417.2 (3/3) | 1 420.5 (3/3) | 1 406.9 (3/3) | 28.5 / 28.5 | 15.6 / 18.3 | 1 340.0 | 1 398.4 | 4.2 % |
 | base-n20-g3-std | 2 106.8 (3/3) | 2 106.8 (3/3) | 2 835.3 (3/3) | 2 106.8 (3/3) | 50.9 / 50.9 | 35.5 / 35.5 | 1 894.0 | 2 106.8 | 10.1 % |
 | base-n20-g4-std | 2 728.0 (3/3) | 2 728.0 (3/3) | 3 040.0 (1/3) | 2 728.0 (3/3) | 64.0 / 64.0 | 72.6 / 71.1 | 2 454.0 | 2 728.0 | 10.0 % |
 | base-n30-g2-std | 1 371.2 (3/3) | 1 371.2 (3/3) | 1 496.0 (3/3) | 1 371.2 (3/3) | 28.8 / 28.8 | 14.6 / 14.6 | 1 196.0 | 1 371.2 | 12.8 % |
@@ -37,35 +37,35 @@
 
 | Budget | Méthode | Conformes | Gain moyen vs A | Gagne / égal / perd vs A | Écart à la meilleure borne | Écart au meilleur connu | Temps réel | 1re solution valide | Solutions valides |
 |---|---|---|---|---|---|---|---|---|---|
-| 2 s | A recuit | 45/45 | +0.00 % | 0 / 45 / 0 | 10.6 % | 0.23 % | 2.04 s | 0.19 s | 37.6 |
-| 2 s | B recuit + CP-SAT ordre/horaires | 45/45 | -0.02 % | 8 / 29 / 8 | 10.6 % | 0.25 % | 1.93 s | 0.19 s | 39.3 |
-| 2 s | C CP-SAT seul | 17/45 | -48.90 % | 0 / 0 / 17 | 39.3 % | 49.16 % | 2.04 s | 0.95 s | 1.4 |
-| 2 s | D CP-SAT + indice recuit | 45/45 | -0.39 % | 1 / 24 / 20 | 10.9 % | 0.62 % | 2.07 s | 0.19 s | 43.5 |
-| 8 s | A recuit | 45/45 | +0.00 % | 0 / 45 / 0 | 10.5 % | 0.17 % | 7.76 s | 0.17 s | 32.2 |
-| 8 s | B recuit + CP-SAT ordre/horaires | 45/45 | +0.02 % | 4 / 39 / 2 | 10.5 % | 0.15 % | 7.18 s | 0.16 s | 25.4 |
-| 8 s | C CP-SAT seul | 21/45 | -32.22 % | 0 / 0 / 21 | 31.5 % | 32.55 % | 8.05 s | 1.39 s | 3.7 |
-| 8 s | D CP-SAT + indice recuit | 45/45 | +0.02 % | 4 / 39 / 2 | 10.5 % | 0.15 % | 8.06 s | 0.16 s | 31.5 |
-| 30 s | A recuit | 45/45 | +0.00 % | 0 / 45 / 0 | 10.5 % | 0.14 % | 28.54 s | 0.17 s | 22.4 |
-| 30 s | B recuit + CP-SAT ordre/horaires | 45/45 | +0.02 % | 3 / 41 / 1 | 10.5 % | 0.13 % | 25.39 s | 0.17 s | 24.7 |
-| 30 s | C CP-SAT seul | 24/45 | -25.37 % | 1 / 1 / 22 | 27.8 % | 25.62 % | 30.06 s | 4.43 s | 7.5 |
-| 30 s | D CP-SAT + indice recuit | 45/45 | +0.05 % | 4 / 40 / 1 | 10.5 % | 0.09 % | 30.08 s | 0.17 s | 29.8 |
+| 2 s | A recuit | 45/45 | +0.00 % | 0 / 45 / 0 | 10.1 % | 0.23 % | 2.04 s | 0.19 s | 37.6 |
+| 2 s | B recuit + CP-SAT ordre/horaires | 45/45 | -0.02 % | 8 / 29 / 8 | 10.1 % | 0.25 % | 1.93 s | 0.19 s | 39.3 |
+| 2 s | C CP-SAT seul | 17/45 | -48.90 % | 0 / 0 / 17 | 38.2 % | 49.16 % | 2.04 s | 0.95 s | 1.4 |
+| 2 s | D CP-SAT + indice recuit | 45/45 | -0.39 % | 1 / 24 / 20 | 10.5 % | 0.62 % | 2.07 s | 0.19 s | 43.5 |
+| 8 s | A recuit | 45/45 | +0.00 % | 0 / 45 / 0 | 10.1 % | 0.17 % | 7.76 s | 0.17 s | 32.2 |
+| 8 s | B recuit + CP-SAT ordre/horaires | 45/45 | +0.02 % | 4 / 39 / 2 | 10.1 % | 0.15 % | 7.18 s | 0.16 s | 25.4 |
+| 8 s | C CP-SAT seul | 21/45 | -32.22 % | 0 / 0 / 21 | 30.6 % | 32.55 % | 8.05 s | 1.39 s | 3.7 |
+| 8 s | D CP-SAT + indice recuit | 45/45 | +0.02 % | 4 / 39 / 2 | 10.1 % | 0.15 % | 8.06 s | 0.16 s | 31.5 |
+| 30 s | A recuit | 45/45 | +0.00 % | 0 / 45 / 0 | 10.0 % | 0.14 % | 28.54 s | 0.17 s | 22.4 |
+| 30 s | B recuit + CP-SAT ordre/horaires | 45/45 | +0.02 % | 3 / 41 / 1 | 10.0 % | 0.13 % | 25.39 s | 0.17 s | 24.7 |
+| 30 s | C CP-SAT seul | 24/45 | -25.37 % | 1 / 1 / 22 | 26.9 % | 25.62 % | 30.06 s | 4.43 s | 7.5 |
+| 30 s | D CP-SAT + indice recuit | 45/45 | +0.05 % | 4 / 40 / 1 | 10.0 % | 0.09 % | 30.08 s | 0.17 s | 29.8 |
 
 ### Contraintes standard, 20 descentes
 
 | Budget | Méthode | Conformes | Gain moyen vs A | Gagne / égal / perd vs A | Écart à la meilleure borne | Écart au meilleur connu | Temps réel | 1re solution valide | Solutions valides |
 |---|---|---|---|---|---|---|---|---|---|
-| 2 s | A recuit | 15/15 | +0.00 % | 0 / 15 / 0 | 9.8 % | 0.30 % | 2.05 s | 0.19 s | 37.7 |
-| 2 s | B recuit + CP-SAT ordre/horaires | 15/15 | +0.01 % | 3 / 10 / 2 | 9.8 % | 0.28 % | 1.97 s | 0.18 s | 39.7 |
-| 2 s | C CP-SAT seul | 5/15 | -26.66 % | 0 / 0 / 5 | 28.3 % | 27.55 % | 2.02 s | 0.71 s | 1.9 |
-| 2 s | D CP-SAT + indice recuit | 15/15 | -0.25 % | 1 / 9 / 5 | 10.0 % | 0.55 % | 2.02 s | 0.18 s | 44.3 |
-| 8 s | A recuit | 15/15 | +0.00 % | 0 / 15 / 0 | 9.8 % | 0.27 % | 7.77 s | 0.16 s | 35.1 |
-| 8 s | B recuit + CP-SAT ordre/horaires | 15/15 | +0.00 % | 1 / 14 / 0 | 9.8 % | 0.27 % | 7.22 s | 0.17 s | 26.8 |
-| 8 s | C CP-SAT seul | 6/15 | -19.81 % | 0 / 0 / 6 | 23.8 % | 20.52 % | 8.04 s | 1.41 s | 3.7 |
-| 8 s | D CP-SAT + indice recuit | 15/15 | +0.04 % | 3 / 11 / 1 | 9.7 % | 0.23 % | 8.02 s | 0.16 s | 33.7 |
-| 30 s | A recuit | 15/15 | +0.00 % | 0 / 15 / 0 | 9.8 % | 0.27 % | 28.54 s | 0.17 s | 24.7 |
-| 30 s | B recuit + CP-SAT ordre/horaires | 15/15 | +0.00 % | 0 / 15 / 0 | 9.8 % | 0.27 % | 25.41 s | 0.17 s | 26.7 |
-| 30 s | C CP-SAT seul | 8/15 | -16.69 % | 1 / 1 / 6 | 22.1 % | 17.20 % | 30.04 s | 8.52 s | 6.7 |
-| 30 s | D CP-SAT + indice recuit | 15/15 | +0.14 % | 3 / 12 / 0 | 9.7 % | 0.12 % | 30.03 s | 0.17 s | 31.3 |
+| 2 s | A recuit | 15/15 | +0.00 % | 0 / 15 / 0 | 8.5 % | 0.30 % | 2.05 s | 0.19 s | 37.7 |
+| 2 s | B recuit + CP-SAT ordre/horaires | 15/15 | +0.01 % | 3 / 10 / 2 | 8.4 % | 0.28 % | 1.97 s | 0.18 s | 39.7 |
+| 2 s | C CP-SAT seul | 5/15 | -26.66 % | 0 / 0 / 5 | 24.6 % | 27.55 % | 2.02 s | 0.71 s | 1.9 |
+| 2 s | D CP-SAT + indice recuit | 15/15 | -0.25 % | 1 / 9 / 5 | 8.7 % | 0.55 % | 2.02 s | 0.18 s | 44.3 |
+| 8 s | A recuit | 15/15 | +0.00 % | 0 / 15 / 0 | 8.4 % | 0.27 % | 7.77 s | 0.16 s | 35.1 |
+| 8 s | B recuit + CP-SAT ordre/horaires | 15/15 | +0.00 % | 1 / 14 / 0 | 8.4 % | 0.27 % | 7.22 s | 0.17 s | 26.8 |
+| 8 s | C CP-SAT seul | 6/15 | -19.81 % | 0 / 0 / 6 | 20.7 % | 20.52 % | 8.04 s | 1.41 s | 3.7 |
+| 8 s | D CP-SAT + indice recuit | 15/15 | +0.04 % | 3 / 11 / 1 | 8.4 % | 0.23 % | 8.02 s | 0.16 s | 33.7 |
+| 30 s | A recuit | 15/15 | +0.00 % | 0 / 15 / 0 | 8.4 % | 0.27 % | 28.54 s | 0.17 s | 24.7 |
+| 30 s | B recuit + CP-SAT ordre/horaires | 15/15 | +0.00 % | 0 / 15 / 0 | 8.4 % | 0.27 % | 25.41 s | 0.17 s | 26.7 |
+| 30 s | C CP-SAT seul | 8/15 | -16.69 % | 1 / 1 / 6 | 19.6 % | 17.20 % | 30.04 s | 8.52 s | 6.7 |
+| 30 s | D CP-SAT + indice recuit | 15/15 | +0.14 % | 3 / 12 / 0 | 8.3 % | 0.12 % | 30.03 s | 0.17 s | 31.3 |
 
 ### Contraintes standard, 30 descentes
 
@@ -105,18 +105,18 @@
 
 | Budget | Méthode | Conformes | Gain moyen vs A | Gagne / égal / perd vs A | Écart à la meilleure borne | Écart au meilleur connu | Temps réel | 1re solution valide | Solutions valides |
 |---|---|---|---|---|---|---|---|---|---|
-| 2 s | A recuit | 9/9 | +0.00 % | 0 / 9 / 0 | 13.3 % | 0.45 % | 2.02 s | 0.18 s | 11.9 |
-| 2 s | B recuit + CP-SAT ordre/horaires | 9/9 | +0.00 % | 0 / 9 / 0 | 13.3 % | 0.45 % | 1.80 s | 0.18 s | 13.8 |
-| 2 s | C CP-SAT seul | 9/9 | -38.76 % | 0 / 0 / 9 | 35.4 % | 39.25 % | 2.02 s | 0.43 s | 5.0 |
-| 2 s | D CP-SAT + indice recuit | 9/9 | +0.00 % | 0 / 9 / 0 | 13.3 % | 0.45 % | 2.02 s | 0.17 s | 17.8 |
-| 8 s | A recuit | 9/9 | +0.00 % | 0 / 9 / 0 | 13.3 % | 0.45 % | 7.76 s | 0.17 s | 11.4 |
-| 8 s | B recuit + CP-SAT ordre/horaires | 9/9 | +0.00 % | 0 / 9 / 0 | 13.3 % | 0.45 % | 6.35 s | 0.16 s | 11.3 |
-| 8 s | C CP-SAT seul | 9/9 | -19.60 % | 0 / 0 / 9 | 26.0 % | 20.08 % | 8.03 s | 0.37 s | 10.1 |
-| 8 s | D CP-SAT + indice recuit | 9/9 | +0.08 % | 2 / 7 / 0 | 13.2 % | 0.36 % | 8.02 s | 0.16 s | 12.0 |
-| 30 s | A recuit | 9/9 | +0.00 % | 0 / 9 / 0 | 13.3 % | 0.45 % | 28.55 s | 0.18 s | 11.2 |
-| 30 s | B recuit + CP-SAT ordre/horaires | 9/9 | +0.00 % | 0 / 9 / 0 | 13.3 % | 0.45 % | 23.07 s | 0.17 s | 12.3 |
-| 30 s | C CP-SAT seul | 9/9 | -8.26 % | 1 / 1 / 7 | 19.2 % | 8.71 % | 30.09 s | 0.40 s | 15.1 |
-| 30 s | D CP-SAT + indice recuit | 9/9 | +0.24 % | 3 / 6 / 0 | 13.1 % | 0.20 % | 30.08 s | 0.16 s | 13.7 |
+| 2 s | A recuit | 9/9 | +0.00 % | 0 / 9 / 0 | 11.0 % | 0.45 % | 2.02 s | 0.18 s | 11.9 |
+| 2 s | B recuit + CP-SAT ordre/horaires | 9/9 | +0.00 % | 0 / 9 / 0 | 11.0 % | 0.45 % | 1.80 s | 0.18 s | 13.8 |
+| 2 s | C CP-SAT seul | 9/9 | -38.76 % | 0 / 0 / 9 | 33.3 % | 39.25 % | 2.02 s | 0.43 s | 5.0 |
+| 2 s | D CP-SAT + indice recuit | 9/9 | +0.00 % | 0 / 9 / 0 | 11.0 % | 0.45 % | 2.02 s | 0.17 s | 17.8 |
+| 8 s | A recuit | 9/9 | +0.00 % | 0 / 9 / 0 | 11.0 % | 0.45 % | 7.76 s | 0.17 s | 11.4 |
+| 8 s | B recuit + CP-SAT ordre/horaires | 9/9 | +0.00 % | 0 / 9 / 0 | 11.0 % | 0.45 % | 6.35 s | 0.16 s | 11.3 |
+| 8 s | C CP-SAT seul | 9/9 | -19.60 % | 0 / 0 / 9 | 23.9 % | 20.08 % | 8.03 s | 0.37 s | 10.1 |
+| 8 s | D CP-SAT + indice recuit | 9/9 | +0.08 % | 2 / 7 / 0 | 10.9 % | 0.36 % | 8.02 s | 0.16 s | 12.0 |
+| 30 s | A recuit | 9/9 | +0.00 % | 0 / 9 / 0 | 11.0 % | 0.45 % | 28.55 s | 0.18 s | 11.2 |
+| 30 s | B recuit + CP-SAT ordre/horaires | 9/9 | +0.00 % | 0 / 9 / 0 | 11.0 % | 0.45 % | 23.07 s | 0.17 s | 12.3 |
+| 30 s | C CP-SAT seul | 9/9 | -8.26 % | 1 / 1 / 7 | 17.0 % | 8.71 % | 30.09 s | 0.40 s | 15.1 |
+| 30 s | D CP-SAT + indice recuit | 9/9 | +0.24 % | 3 / 6 / 0 | 10.8 % | 0.20 % | 30.08 s | 0.16 s | 13.7 |
 
 ### Contraintes standard, 3 groupes
 
@@ -216,6 +216,7 @@
 
 | Budget | Méthode | Conformes | Gain moyen vs A | Gagne / égal / perd vs A | Écart à la meilleure borne | Écart au meilleur connu | Temps réel | 1re solution valide | Solutions valides |
 |---|---|---|---|---|---|---|---|---|---|
+| 600 s | D CP-SAT + indice recuit | 3/3 | — | 0 / 0 / 0 | 8.1 % | 0.00 % | 600.07 s | 0.16 s | 15.7 |
 
 ## Détail par scénario
 
@@ -278,7 +279,7 @@ Meilleure borne inférieure CP-SAT : 2 854.4 CHF · meilleur planning conforme
 
 #### base-n20-g2-std — 20 descentes, 2 groupes, contraintes standard
 
-Meilleure borne inférieure CP-SAT : 1 244.0 CHF · meilleur planning conforme connu : 1 398.4 CHF · écart d'optimalité prouvé ≤ 11.0 %
+Meilleure borne inférieure CP-SAT : 1 340.0 CHF · meilleur planning conforme connu : 1 398.4 CHF · écart d'optimalité prouvé ≤ 4.2 %
 
 | Budget | Méthode | Conf. | Coût CHF moy. [min–max] | Gain vs A | Vol (min) | Attente clients (min) | Attente hélico (min) | Temps réel (s) | 1re sol. valide (s) | Borne CP-SAT | Écart borne | Sol. valides |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -294,6 +295,7 @@ Meilleure borne inférieure CP-SAT : 1 244.0 CHF · meilleur planning conforme
 | 30 s | B | 3/3 | 1 417.2 [1 417–1 417] | +0.00 % | 28.5 | 15.6 | 36.3 | 23.30 | 0.17 | 1 417.2 (séq. imposées) | — | 14.0 |
 | 30 s | C | 3/3 | 1 420.5 [1 398–1 446] | -0.24 % | 28.5 | 22.0 | 41.8 | 30.07 | 0.17 | 1 233.3 | 13.2 % | 17.3 |
 | 30 s | D | 3/3 | 1 406.9 [1 398–1 411] | +0.72 % | 28.5 | 18.3 | 37.4 | 30.07 | 0.16 | 1 194.0 | 15.1 % | 18.0 |
+| 600 s | D | 1/1 | 1 398.4 [1 398–1 398] | — | 28.6 | 19.2 | 39.7 | 600.14 | 0.16 | 1 340.0 | 4.2 % | 23.0 |
 
 #### base-n20-g3-std — 20 descentes, 3 groupes, contraintes standard
 
@@ -313,6 +315,7 @@ Meilleure borne inférieure CP-SAT : 1 894.0 CHF · meilleur planning conforme
 | 30 s | B | 3/3 | 2 106.8 [2 107–2 107] | +0.00 % | 50.9 | 35.5 | 3.6 | 23.10 | 0.18 | 2 106.8 (séq. imposées) | — | 11.0 |
 | 30 s | C | 3/3 | 2 835.3 [2 508–3 012] | -34.58 % | 60.2 | 79.7 | 94.9 | 30.02 | 7.41 | 1 894.0 | 32.7 % | 13.0 |
 | 30 s | D | 3/3 | 2 106.8 [2 107–2 107] | +0.00 % | 50.9 | 35.5 | 3.6 | 30.02 | 0.17 | 1 894.0 | 10.1 % | 14.0 |
+| 600 s | D | 1/1 | 2 106.8 [2 107–2 107] | — | 50.9 | 35.5 | 3.6 | 600.05 | 0.15 | 1 894.0 | 10.1 % | 11.0 |
 
 #### base-n20-g4-std — 20 descentes, 4 groupes, contraintes standard
 
@@ -336,6 +339,7 @@ Meilleure borne inférieure CP-SAT : 2 454.0 CHF · meilleur planning conforme
 | 120 s | B | 3/3 | 2 728.0 [2 728–2 728] | +0.00 % | 64.0 | 71.1 | 38.6 | 94.11 | 0.18 | 2 728.0 (séq. imposées) | — | 12.3 |
 | 120 s | C | 2/3 | 3 028.6 [2 982–3 075] | -11.02 % | 58.2 | 29.8 | 120.2 | 120.08 | 74.72 | 2 454.0 | 19.0 % | 2.7 |
 | 120 s | D | 3/3 | 2 728.0 [2 728–2 728] | +0.00 % | 64.0 | 69.5 | 43.6 | 120.04 | 0.17 | 2 454.0 | 10.0 % | 14.7 |
+| 600 s | D | 1/1 | 2 728.0 [2 728–2 728] | — | 64.0 | 72.6 | 33.5 | 600.03 | 0.19 | 2 454.0 | 10.0 % | 13.0 |
 
 #### base-n30-g2-std — 30 descentes, 2 groupes, contraintes standard
 

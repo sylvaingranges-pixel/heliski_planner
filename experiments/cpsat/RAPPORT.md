@@ -2,6 +2,7 @@
 
 Branche expérimentale `ccr-f95bde85-ml4iek`, dossier `experiments/cpsat/`. L'application (`js/`, `index.html`, `data/`,
 `tests/`) n'est pas modifiée : le banc importe `js/model.js`, `js/solver.js`, `js/validate.js` et `js/data.js` tels quels.
+Après la campagne, `npm test` passe (51 tests sur 51), et aucun fichier hors de `experiments/` n'a changé sur la branche.
 Tableaux complets : [`results/RAPPORT_DONNEES.md`](results/RAPPORT_DONNEES.md). Données brutes : `results/runs.jsonl`
 (une ligne par exécution).
 
@@ -21,7 +22,8 @@ Tableaux complets : [`results/RAPPORT_DONNEES.md`](results/RAPPORT_DONNEES.md). 
   - À 2 s, D est perdant (−0,39 %) : le recuit n'y dispose que de la moitié du budget.
   - À 120 s, aucun gain sur 9 paires.
 - **CP-SAT ne prouve pas l'optimalité.**
-  - Les meilleures bornes inférieures restent à **7 à 18 %** sous le meilleur planning connu, même à 120 s (et 600 s, § 3.6).
+  - Les meilleures bornes inférieures restent à **7 à 18 %** sous le meilleur planning connu, même à 120 s. À 600 s, elles
+    ne bougent plus du tout avec 3 et 4 groupes ; seul le cas à 2 groupes descend à 4,1 % (§ 3.6).
   - L'écart prouvé ne dit donc presque rien de la qualité réelle du recuit. La convergence de toutes les méthodes vers
     les mêmes coûts suggère plutôt que le recuit est proche de l'optimum.
 - **Les plannings du recuit sont optimaux pour leurs propres séquences.** B prouve l'optimalité de l'ordre de service et
@@ -99,7 +101,7 @@ Les contraintes sont ajoutées progressivement, de façon cumulative, sur `base-
   `base-n50-g4-std`, `avusor-n30-g3-picnic`). 600 s pour D seul (1 répétition) sur `base-n20-g{2,3,4}-std`, afin de
   serrer les bornes.
 - **Répétitions** : 3 par configuration, avec la graine du recuit 1, 100001 ou 200001, et la graine CP-SAT 0, 1 ou 2.
-- **Volume** : 900 exécutions de 2 à 120 s, plus 3 de 600 s, soit environ 6 h de calcul.
+- **Volume** : 900 exécutions de 2 à 120 s, plus 3 de 600 s, soit environ 6 h 30 de calcul.
 - **Mesures** : les méthodes tournent l'une après l'autre, jamais en parallèle. Les 42 exécutions à 2 s qui ont
   coïncidé avec un autre processus lourd (tests de l'application lancés par erreur) ont été supprimées puis relancées.
 - **Validation** : chaque planning final, ainsi que chaque solution intermédiaire de CP-SAT, est reconstruit par
@@ -217,7 +219,7 @@ convergent.
 
 | Contraintes | Écart prouvé (meilleure borne → meilleur connu) |
 |---|---|
-| standard | 7,1 à 14,8 % |
+| standard | 7,1 à 14,8 % (4,1 % pour `base-n20-g2-std` après 600 s) |
 | ravitaillement, mêmes itinéraires | 10 à 15 % |
 | pique-nique | 15,5 à 17,7 % |
 
@@ -250,7 +252,21 @@ de référence. Ce résultat montre qu'elle peut venir du recuit et non du probl
 - B prouve l'optimalité pour ses séquences dans tous les cas.
 - C ne rend que 4 plannings conformes sur 9, à 8,6 % de plus en moyenne.
 
-**600 s**, D seul : _voir ci-dessous (complété après l'exécution)._
+**600 s**, D seul, 1 répétition (300 s de recuit, puis environ 300 s de CP-SAT) :
+
+| Scénario | Recuit seul (300 s) | Après CP-SAT | Borne à 30 s → 600 s | Écart prouvé |
+|---|---|---|---|---|
+| `base-n20-g2-std` | 1 417,2 | **1 398,4** (−1,3 %) | 1 244 → 1 340 | 4,1 % |
+| `base-n20-g3-std` | 2 106,8 | 2 106,8 | 1 894 → 1 894 | 10,1 % |
+| `base-n20-g4-std` | 2 728,0 | 2 728,0 | 2 454 → 2 454 | 10,0 % |
+
+- **Le piège du recuit est confirmé** : même avec 300 s, il reste à 1 417,2 CHF sur `base-n20-g2-std`. CP-SAT retrouve
+  le planning à 1 398,4 CHF déjà obtenu une fois par C en 30 s.
+- **Avec 3 et 4 groupes, les bornes n'ont pas bougé d'un franc entre 30 et 600 s** : la relaxation plafonne. Aucun
+  meilleur planning n'est trouvé ; le planning du recuit reste le meilleur connu.
+- **Optimalité** : sur ces instances de 20 descentes, CP-SAT ne prouve donc l'optimalité de rien. Il faudrait d'autres
+  formulations (coupes, décomposition) pour savoir si les 10 % restants sont réels ; les résultats de toutes les
+  méthodes suggèrent que non.
 
 ## 4. Analyse
 
