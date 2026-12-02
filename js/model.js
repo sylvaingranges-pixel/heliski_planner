@@ -40,7 +40,7 @@ export function buildInstance(dataset, params, groups, available = null, extraPt
   }
   const vert = Int32Array.from(runs, r => r.vert);
   const ski = Float64Array.from(runs, r => r.skiMin);
-  const targets = groups.map(g => g.target ?? Math.round(g.packageM / g.days));
+  const targets = groups.map(g => Math.max(0, Math.round(+g.target || 0)));
   const open = new Uint8Array(R).fill(available ? 0 : 1);
   if (available) for (const r of available) if (r >= 0 && r < R) open[r] = 1;
   const dayRuns = Int32Array.from([...runs.keys()].filter(r => open[r]));

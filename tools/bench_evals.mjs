@@ -8,7 +8,7 @@ import { buildInstance } from '../js/model.js';
 import { solveSA } from '../js/solvers/sa/sa.js';
 
 const base = JSON.parse(readFileSync(new URL('../tests/fixtures/lechable-dataset.json', import.meta.url)));
-const groups = DEFAULT_GROUPS.map(g => ({ ...g, target: Math.round(g.packageM / g.days) }));
+const groups = DEFAULT_GROUPS.map(g => ({ ...g }));
 const iterations = Number(process.argv[2] ?? 15000), reps = Number(process.argv[3] ?? 3);
 const ARCHIVE = { size: 10, minDist: 0.05, tol: 100, tolRel: 0.03 };
 

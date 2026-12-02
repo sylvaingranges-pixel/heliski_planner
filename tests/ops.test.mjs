@@ -11,7 +11,7 @@ import {
 } from '../js/ops.js';
 
 const ds = JSON.parse(readFileSync(new URL('./fixtures/lechable-dataset.json', import.meta.url)));
-const groups = DEFAULT_GROUPS.map(g => ({ name: g.name, target: Math.round(g.packageM / g.days) }));
+const groups = DEFAULT_GROUPS.map(g => ({ name: g.name, target: g.target }));
 const P = DEFAULT_PARAMS;
 
 function morningPlan(params = P, seed = 1) {

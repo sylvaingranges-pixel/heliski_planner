@@ -177,7 +177,7 @@ test('jeu de base : itinéraires HottiMap (Kaçkar), base fixe, données cohére
 
 test('jeu de base HottiMap : 450 descentes, solution faisable en temps borné', () => {
   const base = JSON.parse(readFileSync(new URL('../data/base-dataset.json', import.meta.url)));
-  const groups = DEFAULT_GROUPS.map(g => ({ ...g, target: Math.round(g.packageM / g.days) }));
+  const groups = DEFAULT_GROUPS.map(g => ({ ...g }));
   const inst = buildInstance(base, DEFAULT_PARAMS, groups);
   const res = solveSA(inst, { timeMs: 1000, restarts: 4, seed: 1 });
   const d = decode(inst, res.sol, true);
@@ -188,7 +188,7 @@ test('jeu de base HottiMap : 450 descentes, solution faisable en temps borné', 
 
 test('effort borné en temps (timeMs) : durée respectée, solution faisable', () => {
   const base = JSON.parse(readFileSync(new URL('./fixtures/lechable-dataset.json', import.meta.url)));
-  const groups = DEFAULT_GROUPS.map(g => ({ ...g, target: Math.round(g.packageM / g.days) }));
+  const groups = DEFAULT_GROUPS.map(g => ({ ...g }));
   const inst = buildInstance(base, DEFAULT_PARAMS, groups);
   const t = Date.now();
   const res = solveSA(inst, { timeMs: 800, restarts: 4, seed: 1 });
@@ -242,7 +242,7 @@ test('robustesse : instance serrée (fin 13 h), au moins 3 graines sur 4 faisabl
 // ------------------------------------------------------------------ variantes : distance, archive d'élite, sélection
 const baseInst = () => {
   const base = JSON.parse(readFileSync(new URL('./fixtures/lechable-dataset.json', import.meta.url)));
-  return buildInstance(base, DEFAULT_PARAMS, DEFAULT_GROUPS.map(g => ({ ...g, target: Math.round(g.packageM / g.days) })));
+  return buildInstance(base, DEFAULT_PARAMS, DEFAULT_GROUPS.map(g => ({ ...g })));
 };
 
 test('distance entre plannings : identiques → 0, départs décalés → > 0, quelques minutes → quasi identiques', () => {

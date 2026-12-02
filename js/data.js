@@ -12,10 +12,10 @@ export function mulberry32(seed) {
 }
 
 export const DEFAULT_GROUPS = [
-  { name: 'Groupe A', packageM: 10000, days: 5 },
-  { name: 'Groupe B', packageM: 12000, days: 5 },
-  { name: 'Groupe C', packageM: 15000, days: 5 },
-  { name: 'Groupe D', packageM: 10000, days: 4 },
+  { name: 'Groupe A', target: 2000 },
+  { name: 'Groupe B', target: 2400 },
+  { name: 'Groupe C', target: 3000 },
+  { name: 'Groupe D', target: 2500 },
 ];
 
 // Un seul hélicoptère.

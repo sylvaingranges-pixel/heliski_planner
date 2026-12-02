@@ -66,7 +66,9 @@ function load() {
     const s = JSON.parse(localStorage.getItem(STORE) || 'null');
     if (!s) return;
     Object.assign(state.params, keptParams(s));
-    if (Array.isArray(s.groups) && s.groups.length) state.groups = s.groups;
+    // Anciens enregistrements (forfait de la semaine + nombre de jours) : objectif du jour = forfait / jours.
+    if (Array.isArray(s.groups) && s.groups.length) state.groups = s.groups.map(({ packageM, days, ...g }) =>
+      ({ ...g, target: g.target != null && Number.isFinite(+g.target) ? +g.target : Math.round((+packageM || 0) / Math.max(1, +days || 1)) }));
     // Jeu de base : seulement si c'est le même (un ancien jeu de base, p. ex. Le Châble, perd ses descentes du jour).
     // Jeu modifié : seulement un jeu importé ; les anciens jeux générés automatiquement sont abandonnés.
     if (s.dataset === 'base' && BASE_DS) { state.ds = baseDataset(); if (s.baseId !== BASE_DS.id) s.dayRuns = null; }
@@ -82,7 +84,7 @@ function load() {
 
 // ------------------------------------------------------------------ instance
 function rebuild() {
-  state.inst = buildInstance(state.ds, state.params, state.groups.map(g => ({ ...g, target: Math.round(g.packageM / g.days) })), state.dayRuns);
+  state.inst = buildInstance(state.ds, state.params, state.groups, state.dayRuns);
 }
 function snapshot() {
   return { dataset: state.ds, params: { ...state.params }, groups: state.inst.groups, available: state.dayRuns };
@@ -152,14 +154,11 @@ function renderGroupsTable() {
   state.groups.forEach((g, i) => {
     const tr = document.createElement('tr');
     tr.innerHTML = `<td><span class="dot" style="background:${GROUP_COLORS[i % GROUP_COLORS.length]}"></span><input type="text" value="${esc(g.name)}"></td>
-      <td><input type="number" value="${g.packageM}" step="500" min="0"></td>
-      <td><input type="number" value="${g.days}" min="1" max="14"></td>
-      <td>${Math.round(g.packageM / g.days).toLocaleString('fr-CH')}</td>
+      <td><input type="number" value="${g.target}" step="100" min="0"></td>
       <td><button class="icon-btn" title="Supprimer">×</button></td>`;
-    const [n, p, d] = tr.querySelectorAll('input');
+    const [n, t] = tr.querySelectorAll('input');
     n.onchange = () => { g.name = n.value || `Groupe ${i + 1}`; groupsChanged(); };
-    p.onchange = () => { g.packageM = Math.max(0, +p.value || 0); groupsChanged(); };
-    d.onchange = () => { g.days = Math.max(1, +d.value || 1); groupsChanged(); };
+    t.onchange = () => { g.target = Math.max(0, Math.round(+t.value || 0)); groupsChanged(); };
     tr.querySelector('button').onclick = () => {
       if (state.groups.length <= 1) return;
       state.groups.splice(i, 1);
@@ -857,7 +856,7 @@ async function init() {
     document.querySelectorAll('.sub').forEach(v => v.classList.toggle('active', v.id === 'sub-' + b.dataset.sub));
   });
   $('btn-ds-base').onclick = restoreBase;
-  $('btn-add-group').onclick = () => { state.groups.push({ name: `Groupe ${String.fromCharCode(65 + state.groups.length)}`, packageM: 10000, days: 5 }); groupsChanged(true); };
+  $('btn-add-group').onclick = () => { state.groups.push({ name: `Groupe ${String.fromCharCode(65 + state.groups.length)}`, target: 2000 }); groupsChanged(true); };
   $('btn-solve').onclick = () => (state.stopSolve ? state.stopSolve() : solveHeuristic());
   document.querySelectorAll('[data-effort]').forEach(b => { b.onclick = () => setEffort(b.dataset.effort); });
   $('solver-select').onchange = (e) => setSolver(e.target.value);
