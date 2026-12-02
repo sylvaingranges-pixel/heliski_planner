@@ -1,7 +1,8 @@
 # Sélection d'itinéraires : la règle des guides, formalisée
 
-Règle appliquée aujourd'hui à la main : **prendre les itinéraires les plus longs, et enchaîner ceux dont le fond de
-l'un est très près du sommet de l'autre** (souvent en remontant une vallée). Ce document la met en équations, la compare
+Règle appliquée aujourd'hui à la main : **prendre les itinéraires au plus grand dénivelé (« les plus longs »), et enchaîner ceux dont le fond de
+l'un est très près du sommet de l'autre** (souvent en remontant une vallée). « Long » s'entend ici toujours en **dénivelé** : le but est de minimiser le coût
+hélico pour un dénivelé imposé par groupe. Ce document la met en équations, la compare
 à ce que fait déjà le solveur et donne les résultats mesurés quand on l'utilise comme présélection avant le solveur.
 
 Prototype : `tools/preselect.mjs` (non branché sur l'application). Banc : `node tools/bench_preselect.mjs [ms] [rép.] [élarg.]`.
@@ -21,13 +22,13 @@ Prototype : `tools/preselect.mjs` (non branché sur l'application). Banc : `node
 
 Toutes ces grandeurs sont déjà calculées par `buildInstance` (`inst.tau`, tous nœuds × tous nœuds).
 
-## 2. Le compromis « long » ↔ « proche » en un seul chiffre : le coût au mètre
+## 2. Le compromis « grand dénivelé » ↔ « proche » en un seul chiffre : le coût au mètre
 
 Chaque descente $r$ prise après $p$ coûte une rotation : 
 
 $$\kappa(p\to r)=\frac{c_{rot}+c_v\,\big(M_{pr}+\tau(T_r\to F_r)\big)}{h_r}\quad[\text{CHF par m de dénivelé}]$$
 
-- **La longueur** amortit le coût fixe $c_{rot}$ (et le décollage + approche, 1 min par vol) ;
+- **Le dénivelé** amortit le coût fixe $c_{rot}$ (et le décollage + approche, 1 min par vol) ;
 - **la proximité** réduit la partie variable $c_v M_{pr}$.
 
 Pas besoin de poids arbitraire entre les deux : le compromis est fixé par les tarifs. Avec les valeurs par défaut et une
@@ -63,7 +64,7 @@ p. ex. 2 000 m : D199 → D176 (528 CHF) ; 3 000 m : D233 → D229 → D176 (718
 | Élément de la règle | Dans le solveur actuel |
 |---|---|
 | Matrice fond → sommet | **Oui** : `inst.tau` (tous les nœuds) et `inst.nearTop[fond]` = itinéraires triés par temps de vol depuis ce fond. |
-| « Long et proche » | **Oui, implicitement** : la solution de départ enchaîne, pour chaque groupe, l'itinéraire de meilleur ratio $h_r/(c_v\tau+c_{rot})$ depuis la position courante — exactement la règle, version gloutonne. Les mouvements du recuit (insérer, remplacer) tirent 75 % du temps parmi les 12 sommets les plus proches du fond précédent. |
+| « Grand dénivelé et proche » | **Oui, implicitement** : la solution de départ enchaîne, pour chaque groupe, l'itinéraire de meilleur ratio $h_r/(c_v\tau+c_{rot})$ depuis la position courante — exactement la règle, version gloutonne. Les mouvements du recuit (insérer, remplacer) tirent 75 % du temps parmi les 12 sommets les plus proches du fond précédent. |
 | Compromis chiffré | **Oui, en mieux** : le décodeur calcule le coût exact (vols à vide entre groupes, attente au fond, exclusivité, pleins, arrêts moteur), et non une estimation. |
 | Sélection préalable | **Non, a priori**. Mais **oui, a posteriori** : la phase 2 (Rapide / Moyen / Max) ne cherche plus que parmi les itinéraires des 20 meilleurs plannings de la phase 1 — c'est une sélection, faite à partir des coûts réels. |
 
@@ -91,7 +92,7 @@ Lecture :
   de 5 à 20 CHF au lieu de 50 à 70 dans trois cas sur huit) mais **coûte jusqu'à 1,5 %** quand elle écarte les itinéraires du meilleur planning.
 - Le solveur actuel n'a pas de difficulté à 450 itinéraires : 0,4 s suffit pour être au niveau de 2 s.
 - Une grappe « compacte » (moyenne des distances dans la sélection) donne bien pire (3 270–3 430 CHF sur 450 ouverts) :
-  elle écarte D176, isolé mais très long, que 3 ou 4 groupes skient dans les meilleurs plannings.
+  elle écarte D176, isolé mais au plus grand dénivelé du jeu (1 646 m), que 3 ou 4 groupes skient dans les meilleurs plannings.
 
 ## 6. Pourquoi la sélection seule ne suffit pas : ce que la chaîne ne voit pas
 
@@ -100,10 +101,10 @@ de l'interaction des groupes autour d'**un seul hélico**, invisible groupe par 
 - **vols à vide entre groupes** : après une dépose en $T_r$, l'hélico va chercher un *autre* groupe en $F_q$ ;
   c'est la matrice sommet → fond *entre itinéraires différents* qui compte, pas seulement $M$ ;
 - **attente au fond (≤ 20 min)** : avec 4 groupes, l'hélico fait ~4 rotations (~70 min) pendant qu'un groupe skie ;
-  une descente longue (D176 : 51 min de ski) laisse le temps de servir les autres — un avantage de la longueur que le
+  une descente à grand dénivelé (D176 : 1 646 m, 51 min de ski) laisse le temps de servir les autres — un avantage du dénivelé que le
   coût au mètre ne compte pas ;
-- **exclusivité** (un groupe à la fois sur une descente) et itinéraire partagé : plusieurs groupes sur le même long
-  itinéraire doivent être décalés ;
+- **exclusivité** (un groupe à la fois sur une descente) et itinéraire partagé : plusieurs groupes sur le même itinéraire à grand
+  dénivelé doivent être décalés ;
 - **pleins** (autonomie 60 min) : chaque plein ramène à la base, la distance base ↔ secteur pèse ;
 - **granularité des objectifs** : 2 400 m = 1 646 + 767 ou 1 038 + 1 520 ; la meilleure combinaison dépend des autres groupes.
 
