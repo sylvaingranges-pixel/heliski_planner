@@ -15,6 +15,7 @@ import { createMapView, renderGantt, runPath, alongPath, HELI_COLOR, HELI_ICON, 
 import { toLatLon, toXY } from './terrain.js';
 import { fmt } from './validate.js';
 import { listPlans, loadPlan, deletePlan, savedText } from './plans.js';
+import { OPS_SOLVER } from './solvers/index.js';
 
 const L = globalThis.L;
 const STORE = 'heliski-planner-day-v2';     // v2 : un seul hélico (les journées v1 à plusieurs hélicos sont ignorées)
@@ -298,14 +299,16 @@ function optimize() {
   const gen = ++ui.optGen, nW = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)), res = [];
   ui.workers = new Set(); ui.status = 'recalcul'; renderHead();
   for (let k = 0; k < nW; k++) {
-    const w = new Worker(new URL('./solver.worker.js', import.meta.url), { type: 'module' });
+    const w = new Worker(new URL('./solvers/worker.js', import.meta.url), { type: 'module' });
     w.onmessage = (ev) => {
-      if (gen !== ui.optGen) return;
-      w.terminate(); ui.workers?.delete(w); res.push(ev.data);
+      if (gen !== ui.optGen || ev.data.type === 'progress') return;
+      if (ev.data.type === 'error') { cancelOpt(); ui.status = ''; renderHead(); return; }
+      w.terminate(); ui.workers?.delete(w); res.push(ev.data.result);
       if (res.length === nW) { ui.workers = null; optimized(v, res); }
     };
     w.onerror = () => { if (gen === ui.optGen) { cancelOpt(); ui.status = ''; renderHead(); } };
-    w.postMessage({ ops: v.snap, opts: { timeMs: OPT_MS, restarts: 2, seed: 7919 * k + gen, init: v.plan } });
+    // Solveur de référence (OPS_SOLVER) : l'exploitation ne suit pas le sélecteur de la planification.
+    w.postMessage({ solver: OPS_SOLVER, task: { ops: v.snap, opts: { timeMs: OPT_MS, restarts: 2, seed: 7919 * k + gen, init: v.plan } } });
     ui.workers.add(w);
   }
 }

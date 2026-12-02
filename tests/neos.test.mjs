@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { DEFAULT_GROUPS, DEFAULT_PARAMS } from '../js/data.js';
 import { generateDataset } from './synthetic.mjs';
 import { buildInstance, decode, buildSchedule } from '../js/model.js';
-import { solveSA } from '../js/solver.js';
+import { solveSA } from '../js/solvers/sa/sa.js';
 import { validateSchedule } from '../js/validate.js';
 import { buildMilp, candidateRuns, warmStart, liftsFromMilp } from '../js/milp.js';
 import { SOLVERS, neosJobXml, parseSolverOutput, isSolverRefused } from '../js/neos.js';
