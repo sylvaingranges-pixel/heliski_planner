@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DEFAULT_GROUPS, DEFAULT_PARAMS } from '../js/data.js';
 import { buildInstance, decode, buildSchedule, planChanges, BASE } from '../js/model.js';
-import { solveSA } from '../js/solver.js';
+import { solveSA } from '../js/solvers/sa/solver.js';
 import {
   newDay, addEvent, addRequest, undoTarget, undoLast, opsView, dueTrigger, applyTrigger, deriveState, dropCandidates, pickupCandidates, nearNode, dayGeo,
   heliPosition, heliMotion, onboardArrival, terrainAlt, redirectCarry, displaySchedule, dayCost, scheduleCostUntil,

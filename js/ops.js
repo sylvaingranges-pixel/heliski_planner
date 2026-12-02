@@ -10,7 +10,8 @@
 // Stabilité : chaque modification du plan précédent coûte params.changePenalty (CHF) dans l'objectif ; un nouveau plan
 // n'est retenu que s'il fait gagner davantage.
 import { buildInstance, decode, buildSchedule, flightTime, refuelParams, picnicParams, BASE } from './model.js';
-import { shapeSol } from './solver.js';
+import { shapeSol } from './plan.js';
+import { evaluatePlan, copyPlanExtras, adaptPlanExtras } from './solvers/index.js';
 // Destination fermée en cours de vol (itinéraire retiré, vu depuis l'hélico) : le groupe à bord est replanifié depuis la
 // position actuelle de l'hélico (instantané « carry »), et la nouvelle destination est saisie d'office (redirectCarry).
 
@@ -58,7 +59,7 @@ export function planCopy(sol, G = sol.seq.length) {
   if (sol.common) out.common = sol.common.slice();
   if (sol.pkRun != null) { out.pkRun = sol.pkRun; out.pkPos = (sol.pkPos ?? []).slice(); }
   if (sol.pkGain != null) out.pkGain = sol.pkGain;
-  return out;
+  return copyPlanExtras(sol, out);                 // champs propres au solveur qui a produit le plan
 }
 
 /** Ajoute un événement (horodaté en minutes depuis minuit) ; effets de bord sur les réglages, mémorisés pour l'annulation. */
@@ -476,12 +477,14 @@ export function adaptPlan(sol, inst) {
   if (sol.common) out.common = sol.common.filter(r => r < R && inst.open[r] && !st.used?.[r]);
   if (sol.pkRun != null) { out.pkRun = sol.pkRun; out.pkPos = (sol.pkPos ?? []).slice(); }
   if (out.pkRun >= 0 && !inst.open[out.pkRun] && !(st.picnic?.run >= 0)) out.pkRun = -1;   // itinéraire du pique-nique fermé
-  return shapeSol(inst, out);
+  shapeSol(inst, out);
+  return adaptPlanExtras(sol, inst, out);          // champs propres au solveur qui a produit le plan
 }
 
 /**
  * Vue complète à l'instant now : état, instance de la suite, plan adapté, décodage (rotations) et planning.
  * sol : plan à évaluer (par défaut le plan en cours) ; ref : plan de référence pour la stabilité (par défaut le plan en cours).
+ * Évaluation par le registre des solveurs (décodeur commun, ou celle du solveur qui a produit le plan).
  */
 export function opsView(day, dataset, now, { geo = null, sol = null } = {}) {
   geo ??= dayGeo(day, dataset);
@@ -491,7 +494,7 @@ export function opsView(day, dataset, now, { geo = null, sol = null } = {}) {
   const snap = { ...snap0, ref: cur.seq };
   inst.ref = cur.seq;
   const plan = sol ? adaptPlan(sol, inst) : cur;
-  const d = decode(inst, plan, true);
+  const d = evaluatePlan(inst, plan, true);
   const sch = buildSchedule(inst, d.lifts);
   const state = deriveState(day, geo, now);
   return { now, geo, snap, inst, plan, d, sch, state };
@@ -521,8 +524,15 @@ export function redirectCarry(day, view) {
     for (const allowBusy of [false, true]) {
       for (const r of inst.dayRuns) {
         if (sg.skied[r] || r === rest[0] || (!allowBusy && busy(r))) continue;
-        const seq = sol.seq.slice(); seq[g] = [r, ...rest.filter(x => x !== r)];
-        const cand = { ...sol, seq }, f = decode(inst, cand).f;
+        let cand;
+        if (inst.params.sameRuns) {
+          const common = [r, ...(sol.common ?? []).filter(x => x !== r)];
+          cand = shapeSol(inst, { ...sol, seq: sol.seq.map(q => q.slice()), common });
+        } else {
+          const seq = sol.seq.slice(); seq[g] = [r, ...rest.filter(x => x !== r)];
+          cand = { ...sol, seq };
+        }
+        const f = decode(inst, cand).f;
         if (f < best.f - 1e-9) best = { f, sol: cand };
       }
       if (best.sol !== sol) break;

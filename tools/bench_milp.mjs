@@ -4,7 +4,7 @@ import loadHighs from '../lib/highs/highs.mjs';
 import { DEFAULT_GROUPS, DEFAULT_PARAMS } from '../js/data.js';
 import { generateDataset } from '../tests/synthetic.mjs';
 import { buildInstance, decode, buildSchedule } from '../js/model.js';
-import { solveSA } from '../js/solver.js';
+import { solveSA } from '../js/solvers/sa/solver.js';
 import { buildMilp, candidateRuns, liftsFromMilp, warmStart, runHighs } from '../js/milp.js';
 import { validateSchedule } from '../js/validate.js';
 const highs = await loadHighs();

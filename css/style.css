@@ -59,7 +59,11 @@ label.check.inline { margin: 0; font-size: 12.5px; }
 .inline-field select { width: auto; flex: 1; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; }
 /* aide « ? » : infobulle au survol / au focus, tenue dans la largeur de la grille (la barre latérale défile) */
-.grid2 > label, label.check { position: relative; }
+.grid2 > label, label.check, label.solver-pick { position: relative; }
+.solver-pick { flex-direction: row; align-items: center; gap: 8px; margin-bottom: 8px; }
+.solver-pick > span { white-space: nowrap; }
+.solver-pick select { flex: 1; }
+label.solver-pick .help::after { width: 260px; max-width: 75vw; }
 .help { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; margin-left: 2px; border-radius: 50%; background: #e6edf6; color: var(--navy); font: 700 10px/1 system-ui, sans-serif; font-style: normal; cursor: help; vertical-align: 1px; }
 .help:hover, .help:focus { background: var(--navy); color: #fff; outline: none; }
 .help::after { content: attr(data-tip); display: none; position: absolute; top: 100%; left: 0; z-index: 20; width: calc(200% + 8px); margin-top: 4px; padding: 6px 8px; border-radius: 6px; background: var(--navy); color: #fff; font: 400 12px/1.4 system-ui, sans-serif; box-shadow: 0 4px 12px rgba(15, 31, 51, .25); pointer-events: none; }
@@ -150,6 +154,14 @@ label.check .help::after { width: 100%; }
 .vgrp-diff { margin: 1px 0 0 14px; line-height: 1.4; }
 .vbar-line { line-height: 1.5; }
 .vbar-line:empty, #var-note:empty { display: none; }
+.vchip.warn { border-color: #d97706; color: #b45309; background: #fffbeb; }
+.vchip.bad { border-color: var(--bad); color: var(--bad); background: #fef2f2; }
+.var-alt { margin-top: 4px; border-top: 1px dashed var(--line); padding-top: 6px; }
+.var-alt summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+.var-alt-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.var-alt-btn { font-size: 11.5px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: #f8fafc; cursor: pointer; text-align: left; }
+.var-alt-btn:hover { background: #e3eefc; border-color: var(--accent); }
+.var-alt-btn.active { background: #dbeafe; border-color: var(--accent); font-weight: 650; }
 .sidebar details.vopts { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 6px 0 0; margin-top: 10px; background: none; }
 .sidebar details.vopts summary { font-weight: 500; font-size: 13px; color: var(--muted); padding: 2px 0 6px; }
 .vmix-legend { display: flex; justify-content: space-between; margin-top: 2px; }
