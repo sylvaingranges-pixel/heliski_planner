@@ -4,6 +4,7 @@ import { selectVariants, shapeSol } from './solver.js';
 import { evaluateSol } from './direct.js';
 import { selectDiverseVariants } from './diversity.js';
 import { acquireWorkers, syncWorkerDataset, recycleWorker } from './worker-pool.js';
+import { SOLVERS, solverInfo, getSolverId, setSolverId } from './solvers.js';
 import { validateSchedule, fmt } from './validate.js';
 import { createMapView, drawMap, updateMap, fitActive, setAreaTool, renderGantt, HELI_COLOR, GROUP_COLORS, SEG_STYLE } from './render.js';
 import { DEFAULT_ORIGIN, toLatLon } from './terrain.js';
@@ -52,7 +53,7 @@ const state = {
   dayFilter: { topMin: null, topMax: null, bottomMin: null, bottomMax: null, vertMin: null, diff: [1, 2, 3], sectors: null }, // sectors : null = tous
   sel: { on: false, tool: 'click', action: 'add', start: null },   // mode « sélection d'itinéraires » sur la carte
   inst: null, cur: null, results: [], time: null, selectedRun: null, focus: 'all',
-  saWorkers: null, stopSolve: null,
+  solver: getSolverId(), stopSolve: null,
   vopts: { ...VARIANT_DEFAULTS },
   variants: null,                                  // { label, seconds, info, pool, list, idx } : variantes du dernier calcul
 };
@@ -374,6 +375,15 @@ function setSolution(res, addToResults = true) {
   renderAll();
 }
 
+/** Sélecteur de solveur (js/solvers.js) : mémorisé, utilisé aussi par la ré-optimisation de l'exploitation. */
+function bindSolver() {
+  const sel = $('p-solver');
+  sel.innerHTML = SOLVERS.map(x => `<option value="${x.id}">${esc(x.label)}</option>`).join('');
+  const show = () => { sel.value = state.solver; $('solver-tip').dataset.tip = solverInfo(state.solver).tip; };
+  sel.onchange = () => { state.solver = solverInfo(sel.value).id; setSolverId(state.solver); show(); };
+  show();
+}
+
 function setEffort(e) {
   state.effort = e; save();
   document.querySelectorAll('[data-effort]').forEach(b => b.classList.toggle('active', b.dataset.effort === e));
@@ -381,28 +391,31 @@ function setEffort(e) {
 
 let _solveJobId = 0;
 
+/**
+ * Optimisation avec le solveur choisi (js/solvers.js), sur le pool de workers persistants (js/worker-pool.js).
+ * Deux modes de lancement :
+ *  - phases (recuit) : une chaîne par cœur, au moins MIN_CHAINS par phase ; la 1re explore toutes les descentes du jour,
+ *    les suivantes ne cherchent que parmi celles des meilleurs plannings trouvés, chaque chaîne partant de l'un d'eux ;
+ *  - roles (A2) : une seule phase, un worker par cœur avec un rôle (coût pur, Pareto, secteur), toute la durée.
+ * Arrêt par le bouton : la meilleure solution déjà trouvée est conservée (même si aucun worker n'a encore fini).
+ */
 function solveHeuristic() {
   if (!state.inst) return;
   if (!state.inst.dayRuns.length) { alert('Aucune descente ouverte aujourd’hui : sélectionnez des descentes du jour.'); return; }
   state.stopSolve?.(false);
-  // Pool de workers persistants spécialisés par rôle (W0 toujours sanctuarisé BKS coût pur).
+  const solver = solverInfo(state.solver);
   const nW = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
-  const roles = nW === 1 ? ['bks'] : nW === 2 ? ['bks', 'pareto'] : nW === 3 ? ['bks', 'pareto', 'sector'] : ['bks', 'pareto', 'sector', 'bks'];
   const effort = EFFORT[state.effort], btn = $('btn-solve'), bar = $('sa-progress');
-  const jobId = ++_solveJobId;
-  const totalMs = Math.round(effort.seconds * 1000 * 0.96);
-  const prog = new Array(nW).fill(0), done = [];
-  let bestSeen = Infinity, bestStream = null;
-  const t0 = performance.now();
+  const jobId = ++_solveJobId, t0 = performance.now(), snap = snapshot();
+  const slots = acquireWorkers(nW), active = new Set(), done = [];
+  let bestSeen = Infinity, bestStream = null, nJobs = nW;
+  const prog = [];
   btn.classList.add('running'); btn.textContent = 'Optimisation… (arrêter)'; bar.hidden = false;
   bar.firstElementChild.style.width = '0%';
-  const slots = acquireWorkers(nW);
-  const activeSlots = new Set(slots);
   const reset = () => { btn.classList.remove('running'); btn.textContent = 'Optimiser'; bar.hidden = true; state.stopSolve = null; };
   const finish = (stoppedEarly = false) => {
     reset();
-    // Vrai Anytime : si arrêté avant qu'un worker ait fini, reconstruire depuis le meilleur incumbent streamé !
-    if (!done.length && bestStream?.sol) {
+    if (!done.length && bestStream?.sol) {          // arrêté avant la fin du premier worker : meilleur planning reçu en cours
       const d = evaluateSol(state.inst, bestStream.sol, true);
       done.push({ sol: bestStream.sol, f: d.f, cost: d.cost, feasible: d.feasible, lifts: d.lifts, evals: bestStream.evals ?? 0, history: [], archive: [] });
     }
@@ -410,59 +423,94 @@ function solveHeuristic() {
     const best = done.reduce((a, b) => (b.f < a.f - 1e-9 ? b : a));
     const evals = done.reduce((a, b) => a + (b.evals ?? 0), 0);
     const partial = stoppedEarly ? ` (arrêtée, ${((performance.now() - t0) / 1000).toFixed(1)} s)` : '';
-    const label = `Optimisation ${effort.label}${partial}`, seconds = (performance.now() - t0) / 1000;
-    const info = `${nW} worker${nW > 1 ? 's' : ''} A2, ${evals.toLocaleString('fr-CH')} évaluations`;
-    // Variantes : archives MAP-Elites de tous les workers (+ meilleure solution), plannings faisables seulement.
+    const label = `${solver.short} · ${effort.label}${partial}`, seconds = (performance.now() - t0) / 1000;
+    const runs = solver.run === 'phases' ? `${done.length} chaîne${done.length > 1 ? 's' : ''}` : `${nW} worker${nW > 1 ? 's' : ''}`;
+    const info = `${solver.label} : ${runs}, ${evals.toLocaleString('fr-CH')} évaluations`;
+    // Variantes : archives de tous les workers (+ leur meilleure solution), plannings faisables seulement.
     const pool = variantPool(state.inst, done.flatMap(m => [{ sol: m.sol, f: m.f, lifts: m.lifts }, ...(m.archive ?? [])]));
     if (!pool.length) {                            // aucune solution faisable : la meilleure, comme avant
       state.variants = null;
       setSolution({ label, sol: best.sol, lifts: best.lifts, seconds, history: best.history, info });
       return;
     }
-    const v = setVariants({ label, seconds, info, pool, history: best.history }, false);
+    const v = setVariants({ label, seconds, info, pool, history: best.history, solver: solver.id }, false);
     state.results.push({ label, cost: v.list[0].sch.cost, seconds, feasible: true, info: `${info}, ${pool.length} plannings faisables, ${v.list.length} variantes` });
     showVariant(0);
     revealVariants();
   };
-  // Arrêt par le bouton : on garde immédiatement la meilleure solution (même si 0 worker n'a encore fini).
   state.stopSolve = (keep = true) => {
-    for (const slot of activeSlots) {
-      slot.worker.onmessage = null; slot.worker.onerror = null;
-      recycleWorker(slot);
-    }
-    activeSlots.clear();
-    state.saWorkers = null;
+    for (const slot of active) { slot.worker.onmessage = null; slot.worker.onerror = null; recycleWorker(slot); }
+    active.clear();
     if (keep) finish(true); else reset();
   };
-  state.saWorkers = activeSlots;
-  const snap = snapshot();
-  for (let k = 0; k < nW; k++) {
-    const slot = slots[k], w = slot.worker;
-    const dsId = syncWorkerDataset(slot, state.ds);
+  /** Lance le job k sur un worker ; onDone(m) à la fin. */
+  const launch = (slot, k, { available = null, ...opts }, onDone) => {
+    const w = slot.worker, dsId = syncWorkerDataset(slot, state.ds);
+    active.add(slot);
     w.onmessage = (ev) => {
       const m = ev.data;
-      if (m.jobId !== jobId || !activeSlots.has(slot)) return;
+      if (m.jobId !== jobId || !active.has(slot)) return;   // calcul arrêté ou remplacé entre-temps
       if (m.type === 'progress') {
         prog[k] = m.info.frac;
         if (m.info.bestF < bestSeen - 1e-6) {
           bestSeen = m.info.bestF;
-          if (m.info.bestSol) bestStream = { sol: m.info.bestSol, f: m.info.bestF, feasible: m.info.bestFeas, evals: m.info.evals };
+          if (m.info.bestSol) bestStream = { sol: m.info.bestSol, f: m.info.bestF, evals: m.info.evals };
         }
-        bar.firstElementChild.style.width = (100 * prog.reduce((a, b) => a + b, 0) / nW).toFixed(1) + '%';
+        bar.firstElementChild.style.width = (100 * prog.reduce((a, b) => a + (b ?? 0), 0) / nJobs).toFixed(1) + '%';
         btn.textContent = `Optimisation… ${chf(bestSeen)} (arrêter)`;
       } else if (m.type === 'done') {
-        w.onmessage = null; w.onerror = null;
-        activeSlots.delete(slot);
+        w.onmessage = null; w.onerror = null; active.delete(slot);
         done.push(m); prog[k] = 1;
-        if (activeSlots.size === 0) { state.saWorkers = null; finish(false); }
+        if (m.f < bestSeen) bestSeen = m.f;
+        onDone(m);
       }
     };
     w.onerror = (e) => { state.stopSolve?.(false); alert('Erreur du solveur : ' + e.message); };
-    w.postMessage({
-      jobId, dsId, params: snap.params, groups: snap.groups, available: snap.available,
-      opts: { timeMs: totalMs, seed: 1 + 1009 * k, role: roles[k], nW, archive: true },
-    });
+    w.postMessage({ jobId, dsId, params: snap.params, groups: snap.groups, available: available ?? snap.available, opts: { ...opts, solver: solver.id } });
+  };
+
+  if (solver.run === 'roles') {
+    // A2 : workers spécialisés par rôle (le premier toujours en coût pur), toute la durée.
+    const roles = nW === 1 ? ['bks'] : nW === 2 ? ['bks', 'pareto'] : nW === 3 ? ['bks', 'pareto', 'sector'] : ['bks', 'pareto', 'sector', 'bks'];
+    const timeMs = Math.round(effort.seconds * 1000 * 0.96);
+    let left = nW;
+    slots.forEach((slot, k) => launch(slot, k, { timeMs, seed: 1 + 1009 * k, role: roles[k], nW, archive: true },
+      () => { if (--left === 0) finish(false); }));
+    return;
   }
+
+  // Recuit en phases : chaînes enchaînées sur le même worker quand il y a moins de cœurs que de chaînes.
+  const vo = state.vopts;
+  const archive = { ...ARCHIVE, tol: vo.tolChf, tolRel: vo.tolPct / 100, weights: variantWeights(vo) };
+  const PHASES = effort.phases, nC = Math.max(nW, MIN_CHAINS), seed0 = 1;
+  const deadline = t0 + 0.95 * 1000 * effort.seconds;
+  let phase = 0, phaseLeft = 0, phaseNext = 0, phaseJobs = [];
+  let overhead = 60;                               // ms par chaîne au-delà de timeMs (message, descente locale) : mesuré
+  nJobs = PHASES.length * nC;
+  const runChain = (slot, j) => {
+    const job = phaseJobs[j], k = phase * nC + j, tLaunch = performance.now();
+    launch(slot, k, { timeMs: job.timeMs, restarts: 1, seed: seed0 + 1000 * k, archive, available: job.available, ...(job.init ? { init: job.init } : {}) }, () => {
+      overhead = Math.min(1500, Math.max(overhead, performance.now() - tLaunch - job.timeMs));
+      if (phaseNext < nC) runChain(slot, phaseNext++);          // chaîne suivante de la phase, sur ce worker
+      if (--phaseLeft > 0) return;
+      if (++phase < PHASES.length) runPhase(); else finish(false);
+    });
+  };
+  const runPhase = () => {
+    // Durée de la phase : sa part du temps qui reste jusqu'à l'échéance (une phase qui a débordé raccourcit les suivantes),
+    // moins, par chaîne, la marge mesurée sur les chaînes déjà finies : la durée totale est tenue même sur un appareil lent.
+    const P = PHASES[phase], perWorker = Math.ceil(nC / nW);
+    const left = PHASES.slice(phase).reduce((a, x) => a + x.frac, 0), phaseMs = Math.max(0, deadline - performance.now()) * P.frac / left;
+    const timeMs = Math.max(150, phaseMs / perWorker - overhead);
+    // Plannings faisables distincts déjà trouvés (meilleures solutions et archives des chaînes), du moins cher au plus cher.
+    const seen = new Set(), elite = done.flatMap(m => [...(m.feasible ? [{ sol: m.sol, f: m.f }] : []), ...(m.archive ?? [])])
+      .sort((a, b) => a.f - b.f).filter(e => { const key = JSON.stringify(e.sol.seq); return !seen.has(key) && seen.add(key); });
+    const pool = phase > 0 && elite.length ? [...new Set(elite.slice(0, P.poolTop).flatMap(e => e.sol.seq.flat()))] : null;
+    phaseJobs = Array.from({ length: nC }, (_, i) => ({ timeMs, init: pool ? elite[Math.min(i, elite.length - 1)].sol : null, available: pool }));
+    phaseLeft = nC; phaseNext = 0;
+    for (const slot of slots) if (phaseNext < nC) runChain(slot, phaseNext++);
+  };
+  runPhase();
 }
 
 // ------------------------------------------------------------------ variantes
@@ -487,12 +535,17 @@ function variantPool(inst, cands) {
 /** Variantes du dernier calcul (Palier 1 iso-budget + Palier 2 replis sectoriels ≤ +35 %, recalcul instantané sur v-mix). */
 function setVariants(v, show = true) {
   const vo = state.vopts;
-  const sel = selectDiverseVariants(state.inst, v.pool, {
-    tol: vo.tolChf, tolRel: vo.tolPct / 100, count: vo.count, mix: vo.mix / 100,
-    minDist: 0.05, altTolRel: 0.35, altCount: 4,
-  });
-  const list = sel.list.length ? sel.list : selectVariants(v.pool, { tol: vo.tolChf, tolRel: vo.tolPct / 100, count: vo.count, weights: variantWeights(vo), minDist: VARIANT_MIN_DIST });
-  const alternatives = sel.alternatives ?? [];
+  // Sélection propre au solveur du calcul : max-min classique (recuit) ou Pareto par niche + replis sectoriels (A2).
+  const classic = () => selectVariants(v.pool, { tol: vo.tolChf, tolRel: vo.tolPct / 100, count: vo.count, weights: variantWeights(vo), minDist: VARIANT_MIN_DIST });
+  let list, alternatives = [];
+  if (solverInfo(v.solver).variants === 'diverse') {
+    const sel = selectDiverseVariants(state.inst, v.pool, {
+      tol: vo.tolChf, tolRel: vo.tolPct / 100, count: vo.count, mix: vo.mix / 100,
+      minDist: 0.05, altTolRel: 0.35, altCount: 4,
+    });
+    list = sel.list.length ? sel.list : classic();
+    alternatives = sel.alternatives ?? [];
+  } else list = classic();
   const best = list[0];
   for (const x of list) { x.stats = variantStats(state.inst, x); x.diff = x === best ? null : variantDiff(state.inst, x, best); }
   for (const x of alternatives) { x.stats = variantStats(state.inst, x); x.diff = variantDiff(state.inst, x, best); }
@@ -614,7 +667,7 @@ function renderVariantBar() {
   ].filter(Boolean).join('');
   const d = x.diff;
   $('var-note').innerHTML = (!inAlt && V.idx === 0)
-    ? (n > 1 ? `<span class="muted">Meilleur planning trouvé. ◀ ▶ (ou flèches du clavier) : ${n - 1} autre${n > 2 ? 's' : ''} planning${n > 2 ? 's' : ''} Pareto-optimaux.</span>`
+    ? (n > 1 ? `<span class="muted">Meilleur planning trouvé. ◀ ▶ (ou flèches du clavier) : ${n - 1} autre${n > 2 ? 's' : ''} planning${n > 2 ? 's' : ''} ${solverInfo(V.solver).variants === 'diverse' ? 'Pareto-optimaux' : 'de coût proche'}.</span>`
       : `<span class="muted">Une seule variante distincte dans l’écart de coût toléré${state.effort === 'fast' ? ' — un effort Moyen en trouve en général davantage' : ''}.</span>`)
     : `<span class="muted">Par rapport à la meilleure${d.groups.length || d.general.length ? ' :' : ' : écarts de quelques minutes seulement'}</span>`;
   const byG = new Map((d?.groups ?? []).map(({ g, items }) => [g, items]));
@@ -934,7 +987,7 @@ async function init() {
   state.ds.origin ??= { ...DEFAULT_ORIGIN };
   rebuild();
   bindParams(); renderGroupsTable(); renderFocusSelect(); renderLegend(); renderData(); renderDayInfo();
-  setEffort(state.effort);
+  setEffort(state.effort); bindSolver();
 
   document.querySelectorAll('.tab').forEach(b => b.onclick = () => activateTab(b.dataset.view));
   document.querySelectorAll('.subtab').forEach(b => b.onclick = () => {

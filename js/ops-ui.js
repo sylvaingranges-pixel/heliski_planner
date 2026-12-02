@@ -16,6 +16,7 @@ import { toLatLon, toXY } from './terrain.js';
 import { fmt } from './validate.js';
 import { listPlans, loadPlan, deletePlan, savedText } from './plans.js';
 import { acquireWorkers, syncWorkerDataset, recycleWorker } from './worker-pool.js';
+import { getSolverId } from './solvers.js';
 
 const L = globalThis.L;
 const STORE = 'heliski-planner-day-v2';     // v2 : un seul hélico (les journées v1 à plusieurs hélicos sont ignorées)
@@ -23,7 +24,7 @@ const PREF_EMPTY = 'heliski-ops-empty-flights';   // préférence de la tablette
 const SPEEDS = [1, 5, 10, 30, 60];
 const TICK_MS = 250;            // boucle logique (événements simulés, panneau) ; l'affichage est animé à chaque image
 const OPT_EVERY = 5;          // min d'horloge : ré-optimisation périodique (les horaires dérivent avec le temps réel)
-const OPT_MS = 1200;          // durée d'une chaîne de recuit (ms) ; une chaîne par cœur
+const OPT_MS = 1200;          // durée d'une ré-optimisation (ms) ; un worker par cœur
 const LIVE_STALE = 2;         // min : sans position GPS depuis plus longtemps, pas de déduction d'atterrissage
 const NEAR_MIN = 75;          // min : trajets de l'hélico bien visibles sur la carte (au-delà, estompés)
 const SNOOZE = 2;             // min d'horloge : simulation, question écartée (Annuler) → reposée plus tard
@@ -309,6 +310,7 @@ function optimize() {
   const slots = acquireWorkers(nW);
   ui.workers = new Set(slots); ui.status = 'recalcul'; renderHead();
   const { dataset: _dropDs, ...lightSnap } = v.snap;
+  const solver = getSolverId();               // solveur choisi dans l'onglet Planification (js/solvers.js)
   for (let k = 0; k < nW; k++) {
     const slot = slots[k], w = slot.worker;
     const dsId = syncWorkerDataset(slot, ds);
@@ -319,7 +321,7 @@ function optimize() {
       if (res.length === nW) { ui.workers = null; optimized(v, res); }
     };
     w.onerror = () => { if (gen === ui.optGen) { cancelOpt(); ui.status = ''; renderHead(); } };
-    w.postMessage({ jobId: gen, ops: { ...lightSnap, dsId }, opts: { timeMs: OPT_MS, seed: 7919 * k + gen, init: v.plan, nW } });
+    w.postMessage({ jobId: gen, ops: { ...lightSnap, dsId }, opts: { solver, timeMs: OPT_MS, restarts: 2, seed: 7919 * k + gen, init: v.plan, nW } });
   }
 }
 

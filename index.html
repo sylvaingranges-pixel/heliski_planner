@@ -30,6 +30,8 @@
       <aside class="sidebar">
         <details open>
           <summary>Résolution</summary>
+          <label class="solver-pick"><span>Solveur&nbsp;<i class="help" tabindex="0" id="solver-tip" data-tip="">?</i></span>
+            <select id="p-solver" aria-label="Solveur"></select></label>
           <div class="effort" role="group" aria-label="Effort de résolution">
             <button class="btn" data-effort="fast" title="Résultat en ~2 s">Rapide<small>~2 s</small></button>
             <button class="btn" data-effort="medium" title="Plus de recherches, résultat en ~4 s">Moyen<small>~4 s</small></button>
@@ -89,7 +91,8 @@
         </details>
 
         <details open>
-          <summary>Contraintes entre groupes</summary>
+          <summary>Contraintes</summary>
+          <label class="check"><input type="checkbox" id="p-exclusiveRuns"> Une descente = un seul groupe à la fois&nbsp;<i class="help" tabindex="0" data-tip="Interdit à deux groupes de skier la même descente en même temps. Sans effet quand les groupes skient les mêmes itinéraires les uns après les autres, ni sur l’itinéraire du pique-nique : ils s’y suivent d’au moins une rotation d’hélico (quelques minutes).">?</i></label>
           <label class="check"><input type="checkbox" id="p-sameRuns"> Skier les mêmes itinéraires les uns après les autres&nbsp;<i class="help" tabindex="0" data-tip="Tous les groupes skient la même liste d’itinéraires, dans le même ordre. Un groupe à l’objectif de dénivelé plus élevé peut en skier un ou plusieurs de plus, en fin de liste.">?</i></label>
           <div class="constraint-sub">
             <label class="check"><input type="checkbox" id="p-leadFirst"> Toujours le même groupe en premier sur un nouvel itinéraire&nbsp;<i class="help" tabindex="0" data-tip="Ce groupe (typiquement celui du lead guide) ouvre chaque itinéraire : les autres n’y sont déposés qu’après lui. Il skie toute la liste.">?</i></label>
@@ -111,7 +114,6 @@
             <label><span>Attente client (CHF/min)&nbsp;<i class="help" tabindex="0" data-tip="Coût fictif par minute d’attente d’un groupe, pour pénaliser l’attente des clients (0 = coût hélico seul).">?</i></span> <input type="number" id="p-clientWaitPenalty" step="0.5"></label>
             <label><span>Attente max au fond (min)&nbsp;<i class="help" tabindex="0" data-tip="Temps d’attente maximum d’un groupe au fond d’une descente avant d’être repris ; 0 = illimité.">?</i></span> <input type="number" id="p-maxClientWait" step="5" min="0"></label>
           </div>
-          <label class="check"><input type="checkbox" id="p-exclusiveRuns"> Une descente = un seul groupe à la fois&nbsp;<i class="help" tabindex="0" data-tip="Interdit à deux groupes de skier la même descente en même temps. Sans effet quand les groupes skient les mêmes itinéraires les uns après les autres, ni sur l’itinéraire du pique-nique : ils s’y suivent d’au moins une rotation d’hélico (quelques minutes).">?</i></label>
           <p class="muted small" style="margin:6px 0 0">Tarifs, vitesses, chargement, autonomie et arrêts moteur de l’hélico : onglet <i>Paramètres</i>.</p>
         </details>
 

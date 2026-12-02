@@ -8,7 +8,12 @@ hélicos (choix de l'hélico de la tablette, hélicos qui « suivent le plan » 
 le solveur) a été retirée. La branche `main` reste le banc d'essai des solveurs
 (MILP HiGHS dans le navigateur, NEOS / COPT, onglet *Formulation*).
 
-- **Résolution** : un seul solveur, l'heuristique (recuit simulé + décodeur événementiel, en parallèle sur plusieurs cœurs),
+- **Sélecteur de solveur** (carte *Résolution*, en tête) : pour comparer les moteurs l'un après l'autre dans l'application.
+  *Recuit simulé (actuel)*, décrit ci-dessous, et *A2 unifié* (branche `feat/solver-a2-unified` : représentation directe
+  de la tournée, ALNS + VND, recalage exact des horaires, archive CVT-MAP-Elites, variantes Pareto + replis sectoriels).
+  Le choix est mémorisé et vaut aussi pour la ré-optimisation de l'exploitation ; chaque calcul est étiqueté du nom du
+  solveur dans l'onglet *Comparaison*. Ajouter un solveur : `js/solvers.js` (registre) et `js/solver.worker.js`.
+- **Résolution** (recuit) : l'heuristique (recuit simulé + décodeur événementiel, en parallèle sur plusieurs cœurs),
   avec trois niveaux d'effort : **Rapide (~2 s)**, **Moyen (~4 s)**, **Max (~8 s)**, durées tenues aussi sur une tablette
   lente (le calcul suit l'horloge : un appareil plus lent fait moins d'évaluations, pas plus long). Recherche en phases,
   une chaîne de recuit par cœur (au moins 3 par phase) : la 1re phase explore toutes les descentes du jour ; la suivante
@@ -49,7 +54,8 @@ le solveur) a été retirée. La branche `main` reste le banc d'essai des solveu
 - **Arrêt moteur** à chaque dépose / reprise (option, active par défaut) et / ou à la base : l'attente moteur coupé est
   gratuite mais chaque redémarrage coûte le prix d'un démarrage ; l'heuristique ne coupe que si c'est moins cher que le
   standby ou le vol d'attente, et le vérificateur le contrôle.
-- **Contraintes entre groupes** (onglet *Planification*, carte *Contraintes entre groupes*, désactivées par défaut) :
+- **Contraintes** (onglet *Planification*, carte *Contraintes* : toutes les cases à cocher au même endroit) :
+  *Une descente = un seul groupe à la fois* (active par défaut), puis les contraintes entre groupes, désactivées par défaut :
   - **Skier les mêmes itinéraires les uns après les autres** : tous les groupes skient la même liste d'itinéraires, dans
     le même ordre ; un groupe à l'objectif plus élevé en skie un ou plusieurs de plus, en fin de liste. Le recuit
     travaille alors sur la liste commune (`sol.common`) ; chaque groupe skie le début de la liste qu'il lui faut pour
