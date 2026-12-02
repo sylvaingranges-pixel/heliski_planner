@@ -141,6 +141,7 @@ def main():
     for lv in ('fuel', 'same', 'picnic'):
         L += table_global(runs, lambda r, lv=lv: r['level'] == lv and r['budget'] <= 30, f'Contraintes {LEVEL_NAME[lv]}')
     L += table_global(runs, lambda r: r['budget'] == 120, 'Budget 120 s')
+    L += table_global(runs, lambda r: r['budget'] == 600, 'Budget 600 s (D seul, 1 répétition : recherche de borne et de meilleur planning)')
     L += ['## Détail par scénario', '']
     for sc in scen:
         L += table_scenario(runs, sc, lb, bks)
