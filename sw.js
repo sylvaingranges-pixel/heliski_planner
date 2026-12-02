@@ -1,8 +1,9 @@
 // Service worker : application utilisable hors ligne (cache de l'application et du jeu de base).
-const CACHE = 'heliski-planner-ops-v13';
+const CACHE = 'heliski-planner-ops-v14';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/app.js', 'js/data.js', 'js/model.js', 'js/solver.js', 'js/solver.worker.js', 'js/validate.js',
+  'js/direct.js', 'js/exact-timing.js', 'js/diversity.js', 'js/alns.js', 'js/worker-pool.js',
   'js/render.js', 'js/terrain.js', 'js/ops.js', 'js/ops-ui.js', 'js/plans.js', 'data/base-dataset.json',
   'lib/leaflet/leaflet.js', 'lib/leaflet/leaflet.css',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-512-maskable.png',

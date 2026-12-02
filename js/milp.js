@@ -150,7 +150,7 @@ export function buildMilp(inst, C, opts = {}) {
     if (a.loaded) con([[1, T(a.j)], [-1, T(a.i)], [m2, x]], '<=', d + m2);   // pas d'attente en vol chargé
     else {                                                                   // attente = standby + vol d'attente
       const terms = [[1, T(a.j)], [-1, T(a.i)], [-1, 'sb' + a.j], [-1, 'lo' + a.j], [m2, x]];
-      if (canShutdown(p, ni.loc)) {                                         // ou coupure moteur + redémarrage (z)
+      if (canShutdown(p, ni.loc, nodes[a.j].loc)) {                         // ou coupure moteur + redémarrage (z)
         if (!(restart > 0)) continue;
         terms.push([-m2, 'z' + a.j]); zs.add(a.j);
       }
@@ -266,7 +266,7 @@ export function warmStart(inst, meta, lifts) {
     val.set(`x${i}_${j}`, 1);
     if (prev !== O) {
       const gap = Math.max(0, l.start - prevEnd - tau[prevLoc * N + l.from]);
-      if (canShutdown(p, prevLoc)) {                                  // coupure + redémarrage, ou attente moteur allumé
+      if (canShutdown(p, prevLoc, l.from)) {                                  // coupure + redémarrage, ou attente moteur allumé
         const w = waitPlan(inst, prevLoc, true, l.from, gap);
         if (w.kind === 'parked' || w.kind === 'parkedPickup') { if (meta.zs.includes(i)) val.set('z' + i, 1); }
         else { val.set('sb' + i, w.standby); val.set('lo' + i, w.loiter); }

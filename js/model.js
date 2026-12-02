@@ -20,6 +20,49 @@ export function flightTime(params, a, b, airborne = false) {
   return Math.round(t * 10) / 10;
 }
 
+// Cache géométrique (WeakMap par dataset) : évite de recalculer la matrice tau (N0×N0) et les tris nearTop
+// à chaque appel opsView() ou rebuild() sur 450 itinéraires (390 ms → < 2 ms).
+const _geoCache = new WeakMap();
+
+function _paramsGeoKey(p) {
+  return `${p.heliSpeedKmh}|${p.climbRate}|${p.flightOverhead}`;
+}
+
+function _getBaseGeo(dataset, params) {
+  const key = _paramsGeoKey(params);
+  let byKey = _geoCache.get(dataset);
+  if (!byKey) { byKey = new Map(); _geoCache.set(dataset, byKey); }
+  let g = byKey.get(key);
+  if (g) return g;
+  const runs = dataset.runs;
+  const R = runs.length, N0 = 1 + 2 * R;
+  const pts0 = [dataset.base, ...runs.map(r => r.top), ...runs.map(r => r.bottom)];
+  const tau0 = new Float64Array(N0 * N0);
+  const tm = dataset.timeMatrix;
+  for (let i = 0; i < N0; i++) {
+    const pi = pts0[i], row = i * N0;
+    for (let j = 0; j < N0; j++) {
+      if (i === j) continue;
+      tau0[row + j] = tm ? tm[i][j] : flightTime(params, pi, pts0[j], false);
+    }
+  }
+  const vert = Int32Array.from(runs, r => r.vert);
+  const ski = Float64Array.from(runs, r => r.skiMin);
+  g = { R, N0, pts0, tau0, vert, ski, nearCache: new Map() };
+  if (byKey.size > 6) byKey.clear();
+  byKey.set(key, g);
+  return g;
+}
+
+/** Copie légère d'un jeu de données pour les Web Workers (retire les tracés `path`, 215 Ko → ~50 Ko). */
+export function stripDatasetForWorker(dataset) {
+  if (!dataset?.runs) return dataset;
+  return {
+    ...dataset,
+    runs: dataset.runs.map(({ path, ...rest }) => rest),
+  };
+}
+
 /**
  * available : indices des descentes réalisables aujourd'hui (null = toutes).
  * extraPts : points supplémentaires {x, y, alt, airborne?, tauTo?} ajoutés comme nœuds 1+2R+k (position de l'hélico en vol).
@@ -28,27 +71,59 @@ export function flightTime(params, a, b, airborne = false) {
  */
 export function buildInstance(dataset, params, groups, available = null, extraPts = []) {
   const runs = dataset.runs;
-  const R = runs.length, N0 = 1 + 2 * R, N = N0 + extraPts.length;
-  const pts = [dataset.base, ...runs.map(r => r.top), ...runs.map(r => r.bottom), ...extraPts];
-  const tau = new Float64Array(N * N);
-  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-    if (i === j) continue;
-    // Matrice de temps de vol fournie (minutes), même indexation des nœuds ; position de l'hélico : formule.
-    const fixed = pts[i].tauTo?.[j];
-    tau[i * N + j] = fixed != null ? fixed
-      : dataset.timeMatrix && i < N0 && j < N0 ? dataset.timeMatrix[i][j] : flightTime(params, pts[i], pts[j], !!pts[i].airborne) + (pts[i].extraMin ?? 0);
+  const baseGeo = _getBaseGeo(dataset, params);
+  const { R, N0, pts0, tau0, vert, ski } = baseGeo;
+  const nExtra = extraPts.length, N = N0 + nExtra;
+  let pts, tau;
+  if (nExtra === 0) {
+    pts = pts0;
+    tau = tau0;
+  } else {
+    pts = pts0.concat(extraPts);
+    tau = new Float64Array(N * N);
+    // Copie rapide des N0 lignes de base (O(N0^2) memcpy natif TypedArray.set, < 0.3 ms sur 450 runs)
+    for (let i = 0; i < N0; i++) tau.set(tau0.subarray(i * N0, (i + 1) * N0), i * N);
+    // Colonnes et lignes supplémentaires (O(N0 * nExtra))
+    for (let k = 0; k < nExtra; k++) {
+      const idx = N0 + k, ep = extraPts[k], row = idx * N, air = !!ep.airborne, ex = ep.extraMin ?? 0;
+      for (let j = 0; j < N; j++) {
+        if (j === idx) continue;
+        const fixed = ep.tauTo?.[j];
+        tau[row + j] = fixed != null ? fixed : flightTime(params, ep, pts[j], air) + ex;
+        if (j < N0) {
+          const fixedRev = pts[j].tauTo?.[idx];
+          tau[j * N + idx] = fixedRev != null ? fixedRev : flightTime(params, pts[j], ep, !!pts[j].airborne) + (pts[j].extraMin ?? 0);
+        }
+      }
+    }
   }
-  const vert = Int32Array.from(runs, r => r.vert);
-  const ski = Float64Array.from(runs, r => r.skiMin);
   const targets = groups.map(g => g.target ?? Math.round(g.packageM / g.days));
   const open = new Uint8Array(R).fill(available ? 0 : 1);
   if (available) for (const r of available) if (r >= 0 && r < R) open[r] = 1;
   const dayRuns = Int32Array.from([...runs.keys()].filter(r => open[r]));
 
-  // Pour chaque nœud de départ (base ou fond), descentes du jour triées par temps de vol vers leur sommet.
-  const nearTop = new Array(N);
-  for (const i of [0, ...runs.map((_, r) => 1 + R + r), ...extraPts.map((_, k) => N0 + k)]) {
-    nearTop[i] = Int32Array.from([...dayRuns].sort((a, b) => tau[i * N + 1 + a] - tau[i * N + 1 + b]));
+  // Cache nearTop sur les nœuds de base (base + fonds) par sélection de descentes du jour.
+  const dayKey = dayRuns.length === R ? 'ALL' : dayRuns.join(',');
+  let baseNear = baseGeo.nearCache.get(dayKey);
+  if (!baseNear) {
+    baseNear = new Array(N0);
+    const tmp = Array.from(dayRuns);
+    baseNear[0] = Int32Array.from(tmp.slice().sort((a, b) => tau0[1 + a] - tau0[1 + b]));
+    for (let r = 0; r < R; r++) {
+      const i = 1 + R + r, row = i * N0;
+      baseNear[i] = Int32Array.from(tmp.slice().sort((a, b) => tau0[row + 1 + a] - tau0[row + 1 + b]));
+    }
+    if (baseGeo.nearCache.size > 4) baseGeo.nearCache.clear();
+    baseGeo.nearCache.set(dayKey, baseNear);
+  }
+  let nearTop = baseNear;
+  if (nExtra > 0) {
+    nearTop = baseNear.slice();
+    const tmp = Array.from(dayRuns);
+    for (let k = 0; k < nExtra; k++) {
+      const i = N0 + k, row = i * N;
+      nearTop[i] = Int32Array.from(tmp.slice().sort((a, b) => tau[row + 1 + a] - tau[row + 1 + b]));
+    }
   }
   return { dataset, params, groups, R, N, pts, tau, vert, ski, targets, nearTop, open, dayRuns };
 }
@@ -80,7 +155,7 @@ export function waitPlan(inst, loc, started, o, gap) {
     : { kind: 'standby', cost: p.standbyRate * gap, standby: gap, loiter: 0, extraFly: 0 };
   if (restart >= run.cost) return run;                           // couper le moteur coûte un redémarrage
   if (p.allowBaseShutdown && loc === BASE) return { kind: 'parked', cost: restart, standby: 0, loiter: 0, extraFly: 0 };
-  if (p.allowFieldShutdown) return { kind: 'parkedPickup', cost: restart, standby: 0, loiter: 0, extraFly: 0 };
+  if (p.allowFieldShutdown || (p.allowBaseShutdown && o === BASE)) return { kind: 'parkedPickup', cost: restart, standby: 0, loiter: 0, extraFly: 0 };
   if (lo > 1e-9 && p.allowBaseShutdown && o !== BASE) {
     const extra = tau[loc * N] + tau[o] - tau[loc * N + o], c = p.flyRate * extra + restart;
     if (extra < gap - 1e-9 && c < run.cost) return { kind: 'viaBase', cost: c, standby: 0, loiter: 0, extraFly: extra };
@@ -89,7 +164,7 @@ export function waitPlan(inst, loc, started, o, gap) {
 }
 
 /** L'hélico peut couper le moteur pendant le temps mort avant un chargement (hors 1er départ du jour). */
-export const canShutdown = (p, loc) => !!p.allowFieldShutdown || (!!p.allowBaseShutdown && loc === BASE);
+export const canShutdown = (p, loc, o = -1) => !!p.allowFieldShutdown || (!!p.allowBaseShutdown && (loc === BASE || o === BASE));
 
 /** Démarrage moteur dû par une rotation : le 1er départ du jour. */
 export const startCost = (inst, started) => (started ? 0 : inst.params.heliStartCost ?? 0);
@@ -119,6 +194,26 @@ export function planChanges(seq, ref) {
     for (const r of a) if (!b.includes(r)) add++;
     for (const r of b) if (!a.includes(r)) rem++;
     n += Math.max(add, rem) + (a[0] !== b[0] ? 1 : 0);
+  }
+  return n;
+}
+
+/**
+ * Stabilité étendue (exploitation) : intègre les réordonnancements internes et normalise en mode convoi
+ * pour éviter l'inertie G× quand la liste commune change d'un itinéraire.
+ */
+export function planChangesFull(seq, ref, params = null) {
+  let n = planChanges(seq, ref);
+  let orderDiff = 0;
+  for (let g = 0; g < seq.length; g++) {
+    const a = seq[g], b = ref[g] ?? [];
+    const m = Math.min(a.length, b.length);
+    for (let k = 1; k < m; k++) if (a[k] !== b[k] && b.includes(a[k])) orderDiff += 0.25;
+  }
+  n += orderDiff;
+  if (params?.sameRuns && seq.length > 1) {
+    const active = seq.filter((q, g) => q.length > 0 || (ref[g]?.length ?? 0) > 0).length;
+    if (active > 1) n /= active;
   }
   return n;
 }
@@ -164,7 +259,7 @@ function waitCost(p, N, tau, restart, loc, started, o, gap) {
   const sb = Math.min(gap, p.maxStandby), lo = gap - sb;
   const runLo = lo > 1e-9 ? lo : 0, runCost = lo > 1e-9 ? p.standbyRate * sb + p.flyRate * lo : p.standbyRate * gap;
   if (restart >= runCost) { wLoiter = runLo; return runCost; }
-  if ((p.allowBaseShutdown && loc === BASE) || p.allowFieldShutdown) return restart;
+  if ((p.allowBaseShutdown && (loc === BASE || o === BASE)) || p.allowFieldShutdown) return restart;
   if (lo > 1e-9 && p.allowBaseShutdown && o !== BASE) {
     const extra = tau[loc * N] + tau[o] - tau[loc * N + o], c = p.flyRate * extra + restart;
     if (extra < gap - 1e-9 && c < runCost) { wExtra = extra; return c; }
@@ -358,7 +453,7 @@ export function decode(inst, sol, record = false) {
       const u1 = oUrg;
       // Pas de plein d'abord tant que le vol depuis le dernier plein ne dépasse pas le retour à la base (l'hélico vient
       // d'en partir : il n'y regagnerait presque rien) — sinon, à peine reparti, il ferait demi-tour pour un autre plein.
-      if (rf && g !== carry && stopAt < 0 && f0 > tau[hl * N] + 1e-9) {
+      if (rf && g !== carry && stopAt < 0 && (ov1 > 1e-9 ? f0 > 1e-9 : f0 > tau[hl * N] + 1e-9)) {
         // Plein d'abord : vol vers la base (s'il n'y est pas), plein, puis vers le groupe. Obligatoire si la rotation ne
         // tient pas dans l'autonomie ; sinon retenu s'il est assez intéressant (bonus d'autant plus fort que le réservoir
         // est entamé).
@@ -464,7 +559,8 @@ export function buildSchedule(inst, lifts) {
   let t = st ? st.heli.t : p.dayStart, loc = st ? st.heli.loc : BASE, started = st ? !!st.heli.started : false;
   const started0 = started;
   const push = (type, t0, t1, from, to, extra = {}) => { if (t1 - t0 > 1e-9 || type === 'flight' || type === 'refuel') heliSeg.push({ type, t0, t1, from, to, ...extra }); };
-  for (const l of [...lifts].sort((a, b) => a.start - b.start)) {
+  const evPrio = (l) => (l.stop ? 0 : l.refuel ? 1 : 2);
+  for (const l of [...lifts].sort((a, b) => (a.start - b.start) || (evPrio(a) - evPrio(b)))) {
     if (l.stop) {                                     // passage base demandé : vol vers la base, arrêt moteur coupé
       const dh = tau[loc * N];
       if (loc !== BASE) push('flight', t, t + dh, loc, BASE);
@@ -483,8 +579,18 @@ export function buildSchedule(inst, lifts) {
       continue;
     }
     const dh = tau[loc * N + l.from];
-    const gap = l.start - (t + dh);
-    const w = waitPlan(inst, loc, started, l.from, Math.max(0, gap));
+    const gap = Math.max(0, l.start - (t + dh));
+    let w;
+    if (l.waitKind && gap > 1e-9) {
+      const sb = Math.min(gap, p.maxStandby), lo = Math.max(0, gap - sb);
+      if (l.waitKind === 'loiter' || l.waitKind === 'standby') w = { kind: lo > 1e-9 ? 'loiter' : 'standby', standby: sb, loiter: lo, extraFly: 0 };
+      else if (l.waitKind === 'parked' && ((loc === BASE && (!started || p.allowBaseShutdown)) || p.allowFieldShutdown)) w = { kind: 'parked', standby: 0, loiter: 0, extraFly: 0 };
+      else if (l.waitKind === 'parkedPickup' && (p.allowFieldShutdown || (p.allowBaseShutdown && l.from === BASE))) w = { kind: 'parkedPickup', standby: 0, loiter: 0, extraFly: 0 };
+      else if (l.waitKind === 'viaBase' && p.allowBaseShutdown && l.from !== BASE && tau[loc * N] + tau[l.from] - dh < gap - 1e-9) w = { kind: 'viaBase', standby: 0, loiter: 0, extraFly: tau[loc * N] + tau[l.from] - dh };
+      else w = waitPlan(inst, loc, started, l.from, gap);
+    } else {
+      w = waitPlan(inst, loc, started, l.from, gap);
+    }
     if (w.kind === 'parked') {
       push('parked', t, l.start - dh, loc, loc);
       if (dh > 0) push('flight', l.start - dh, l.start, loc, l.from);
