@@ -205,6 +205,8 @@ def plan(name):
         out += [(f'{s}-{lv}', T) for T in (2, 8, 30) for lv in ('fuel', 'same', 'picnic') for s in ('base-n20-g3', 'avusor-n30-g3', 'base-n20-g4')]
     elif name == 'long':      # budget 120 s
         out += [(sc, 120) for sc in ('base-n20-g4-std', 'base-n50-g4-std', 'avusor-n30-g3-picnic')]
+    elif name == 'deep':      # estimation de l'optimum (borne) sur les petites instances : 600 s, une répétition, méthode D
+        out += [(sc, 600) for sc in ('base-n20-g2-std', 'base-n20-g3-std', 'base-n20-g4-std')]
     elif name == 'pilot':
         out += [(sc, T) for sc in ('base-n20-g2-std', 'base-n30-g4-picnic') for T in (2, 8)]
     return out
