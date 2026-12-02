@@ -1,0 +1,35 @@
+{
+ "n_runs": 127,
+ "lb": {
+  "base-n20-g2-std": 1178.0,
+  "base-n20-g3-std": 1894.0,
+  "base-n20-g4-std": 2453.2,
+  "base-n30-g2-std": 1174.0,
+  "base-n30-g3-std": 1546.0,
+  "base-n30-g4-std": 2013.2,
+  "base-n50-g2-std": 1016.0,
+  "base-n50-g3-std": 1536.0,
+  "avusor-n20-g4-std": 3126.0,
+  "avusor-n30-g4-std": 2201.6,
+  "yaylalar-n20-g4-std": 3424.8,
+  "yaylalar-n30-g3-std": 2305.2
+ },
+ "bks": {
+  "base-n20-g2-std": 1417.2000000000007,
+  "base-n20-g3-std": 2106.8,
+  "base-n20-g4-std": 2728,
+  "base-n30-g2-std": 1371.2000000000007,
+  "base-n30-g3-std": 2106.8,
+  "base-n30-g4-std": 2728,
+  "base-n50-g2-std": 1371.2000000000007,
+  "base-n50-g3-std": 2106.8,
+  "base-n50-g4-std": 2728,
+  "avusor-n20-g4-std": 3437.6000000000004,
+  "avusor-n30-g4-std": 3263.6000000000004,
+  "avusor-n50-g4-std": 3092.000000000001,
+  "yaylalar-n20-g4-std": 3727.2,
+  "yaylalar-n50-g4-std": 3419.6000000000004,
+  "yaylalar-n30-g3-std": 2620
+ },
+ "incoherent": []
+}
