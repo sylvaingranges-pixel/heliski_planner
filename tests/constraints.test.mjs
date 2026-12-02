@@ -12,7 +12,7 @@ import { validateSchedule } from '../js/validate.js';
 import { newDay, opsView, dueTrigger, applyTrigger, deriveState, dayGeo, planAlerts } from '../js/ops.js';
 
 const ds = JSON.parse(readFileSync(new URL('./fixtures/lechable-dataset.json', import.meta.url)));
-const groups = DEFAULT_GROUPS.map(g => ({ name: g.name, target: Math.round(g.packageM / g.days) }));
+const groups = DEFAULT_GROUPS.map(g => ({ name: g.name, target: g.target }));
 // 4 groupes qui se suivent avec un seul hélico : un tour de 4 rotations (~70 min) contre ~25 min de ski, chaque groupe
 // attend ~40 min au fond — l'attente max au fond par défaut (20 min) est intenable. « Une descente = un seul groupe à la
 // fois » reste coché (défaut) : sans effet entre groupes qui se suivent ni sur l'itinéraire du pique-nique.

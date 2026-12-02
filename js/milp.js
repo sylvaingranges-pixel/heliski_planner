@@ -169,7 +169,7 @@ export function buildMilp(inst, C, opts = {}) {
     const vmax = Math.max(...C.map(r => inst.vert[r]));
     con(C.map(r => [1, V(g, r)]), '>=', Math.ceil(inst.targets[g] / vmax - 1e-9));
   }
-  // Forfait de dénivelé.
+  // Objectif de dénivelé du jour.
   if (!fixed) for (let g = 0; g < G; g++) con(C.map(r => [inst.vert[r], V(g, r)]), '>=', inst.targets[g]);
   // Exclusivité des descentes (disjonction).
   const ys = [];

@@ -12,7 +12,7 @@ const [ids = 'all', effort = 'fast', reps = '3', set = 'lechable'] = process.arg
 const SECONDS = { fast: 2, medium: 4, max: 8 };
 const file = set === 'base' ? '../data/base-dataset.json' : '../tests/fixtures/lechable-dataset.json';
 const ds = JSON.parse(readFileSync(new URL(file, import.meta.url)));
-const groups = DEFAULT_GROUPS.map(g => ({ ...g, target: Math.round(g.packageM / g.days) }));
+const groups = DEFAULT_GROUPS.map(g => ({ ...g }));
 const inst = buildInstance(ds, DEFAULT_PARAMS, groups);
 const list = ids === 'all' ? SOLVERS : ids.split(',').map(id => SOLVERS.find(s => s.id === id) ?? (() => { throw new Error(`solveur inconnu : ${id}`); })());
 

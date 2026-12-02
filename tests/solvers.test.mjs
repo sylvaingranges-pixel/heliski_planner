@@ -11,7 +11,7 @@ import { SOLVERS, DEFAULT_SOLVER, OPS_SOLVER, solverInfo } from '../js/solvers/i
 import { runSolver } from '../js/solvers/runtime.js';
 
 const ds = JSON.parse(readFileSync(new URL('./fixtures/lechable-dataset.json', import.meta.url)));
-const groups = DEFAULT_GROUPS.map(g => ({ ...g, target: Math.round(g.packageM / g.days) }));
+const groups = DEFAULT_GROUPS.map(g => ({ ...g }));
 
 test('registre : identifiants uniques, solveurs par défaut et de l’exploitation présents', () => {
   assert.equal(new Set(SOLVERS.map(s => s.id)).size, SOLVERS.length);

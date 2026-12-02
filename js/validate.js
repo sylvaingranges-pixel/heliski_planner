@@ -126,7 +126,7 @@ export function validateSchedule(inst, sch) {
     }));
     add(`Attente des clients au fond ≤ ${p.maxClientWait} min`, e);
   }
-  // 7. Dénivelé du forfait.
+  // 7. Objectif de dénivelé du jour.
   {
     const e = [];
     sch.groupSeg.forEach((segs, g) => {
