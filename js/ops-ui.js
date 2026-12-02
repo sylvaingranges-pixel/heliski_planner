@@ -16,7 +16,7 @@ import { toLatLon, toXY } from './terrain.js';
 import { fmt } from './validate.js';
 import { listPlans, loadPlan, deletePlan, savedText } from './plans.js';
 import { acquireWorkers, syncWorkerDataset, recycleWorker } from './worker-pool.js';
-import { getSolverId } from './solvers.js';
+import { getSolverId } from './solvers/index.js';
 
 const L = globalThis.L;
 const STORE = 'heliski-planner-day-v2';     // v2 : un seul hélico (les journées v1 à plusieurs hélicos sont ignorées)
@@ -310,7 +310,7 @@ function optimize() {
   const slots = acquireWorkers(nW);
   ui.workers = new Set(slots); ui.status = 'recalcul'; renderHead();
   const { dataset: _dropDs, ...lightSnap } = v.snap;
-  const solver = getSolverId();               // solveur choisi dans l'onglet Planification (js/solvers.js)
+  const solver = getSolverId();               // solveur choisi dans l'onglet Planification (js/solvers/index.js)
   for (let k = 0; k < nW; k++) {
     const slot = slots[k], w = slot.worker;
     const dsId = syncWorkerDataset(slot, ds);
@@ -321,7 +321,7 @@ function optimize() {
       if (res.length === nW) { ui.workers = null; optimized(v, res); }
     };
     w.onerror = () => { if (gen === ui.optGen) { cancelOpt(); ui.status = ''; renderHead(); } };
-    w.postMessage({ jobId: gen, ops: { ...lightSnap, dsId }, opts: { solver, timeMs: OPT_MS, restarts: 2, seed: 7919 * k + gen, init: v.plan, nW } });
+    w.postMessage({ jobId: gen, ops: { ...lightSnap, dsId }, opts: { solver, timeMs: OPT_MS, seed: 7919 * k + gen, init: v.plan, nW } });
   }
 }
 

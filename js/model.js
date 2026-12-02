@@ -199,26 +199,6 @@ export function planChanges(seq, ref) {
 }
 
 /**
- * Stabilité étendue (exploitation) : intègre les réordonnancements internes et normalise en mode convoi
- * pour éviter l'inertie G× quand la liste commune change d'un itinéraire.
- */
-export function planChangesFull(seq, ref, params = null) {
-  let n = planChanges(seq, ref);
-  let orderDiff = 0;
-  for (let g = 0; g < seq.length; g++) {
-    const a = seq[g], b = ref[g] ?? [];
-    const m = Math.min(a.length, b.length);
-    for (let k = 1; k < m; k++) if (a[k] !== b[k] && b.includes(a[k])) orderDiff += 0.25;
-  }
-  n += orderDiff;
-  if (params?.sameRuns && seq.length > 1) {
-    const active = seq.filter((q, g) => q.length > 0 || (ref[g]?.length ?? 0) > 0).length;
-    if (active > 1) n /= active;
-  }
-  return n;
-}
-
-/**
  * Ravitaillement (plein à la base) : paramètres normalisés, null si l'autonomie n'est pas limitée (0).
  * max : autonomie, minutes de vol au plus entre deux pleins (retour à la base compris) ;
  * dur : durée du plein ; off : moteur coupé pendant le plein (redémarrage payant), sinon moteur allumé (tarif standby).

@@ -1,9 +1,12 @@
 // Service worker : application utilisable hors ligne (cache de l'application et du jeu de base).
-const CACHE = 'heliski-planner-ops-v15';
+const CACHE = 'heliski-planner-ops-v16';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
-  'js/app.js', 'js/data.js', 'js/model.js', 'js/solver.js', 'js/solver.worker.js', 'js/validate.js',
-  'js/direct.js', 'js/exact-timing.js', 'js/diversity.js', 'js/alns.js', 'js/worker-pool.js', 'js/solvers.js',
+  'js/app.js', 'js/data.js', 'js/model.js', 'js/plan.js', 'js/variants.js', 'js/solver.worker.js', 'js/validate.js',
+  'js/worker-pool.js', 'js/solvers/index.js',
+  // solveurs (un dossier chacun, voir js/solvers/index.js)
+  'js/solvers/sa/index.js', 'js/solvers/sa/solver.js',
+  'js/solvers/a2/index.js', 'js/solvers/a2/alns.js', 'js/solvers/a2/direct.js', 'js/solvers/a2/exact-timing.js', 'js/solvers/a2/diversity.js',
   'js/render.js', 'js/terrain.js', 'js/ops.js', 'js/ops-ui.js', 'js/plans.js', 'data/base-dataset.json',
   'lib/leaflet/leaflet.js', 'lib/leaflet/leaflet.css',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-512-maskable.png',

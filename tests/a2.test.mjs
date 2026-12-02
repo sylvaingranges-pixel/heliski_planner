@@ -13,11 +13,12 @@ import { performance } from 'node:perf_hooks';
 import { DEFAULT_GROUPS, DEFAULT_PARAMS } from '../js/data.js';
 import { buildInstance, decode, buildSchedule, waitPlan, planProfile, BASE } from '../js/model.js';
 import { validateSchedule } from '../js/validate.js';
-import { evalTour, applyConditionalGapPush, extractTourFromLifts, repairConvoyTour } from '../js/direct.js';
-import { solveExactTiming, computePropagatedSlack, auditSkiMargin } from '../js/exact-timing.js';
-import { solveUnified } from '../js/alns.js';
-import { selectDiverseVariants, planDistanceBusiness, getZoneMap, hypervolume3D } from '../js/diversity.js';
+import { evalTour, applyConditionalGapPush, extractTourFromLifts, repairConvoyTour } from '../js/solvers/a2/direct.js';
+import { solveExactTiming, computePropagatedSlack, auditSkiMargin } from '../js/solvers/a2/exact-timing.js';
+import { solveUnified } from '../js/solvers/a2/alns.js';
+import { selectDiverseVariants, planDistanceBusiness, getZoneMap, hypervolume3D } from '../js/solvers/a2/diversity.js';
 import { newDay, opsView, dueTrigger, applyTrigger, addEvent, dayGeo } from '../js/ops.js';
+import { solvePlan } from '../js/solvers/index.js';
 
 const LECHABLE = JSON.parse(readFileSync(new URL('./fixtures/lechable-dataset.json', import.meta.url), 'utf8'));
 const HOTTI = JSON.parse(readFileSync(new URL('../data/base-dataset.json', import.meta.url), 'utf8'));
@@ -36,19 +37,18 @@ test('J1 — sw.js : 100 % des modules ES importés par l’application figurent
     visited.add(file);
     assert.ok(assets.has(file), `Module manquant dans sw.js ASSETS : ${file}`);
     const src = readFileSync(new URL('../' + file, import.meta.url), 'utf8');
-    for (const m of src.matchAll(/(?:import|from)\s+['"]\.\/([^'"]+\.js)['"]/g)) {
-      queue.push('js/' + m[1]);
-    }
-    for (const m of src.matchAll(/new URL\(['"]\.\/([^'"]+\.js)['"]/g)) {
-      queue.push('js/' + m[1]);
-    }
+    // Imports relatifs (./x.js, ../x.js), résolus depuis le dossier du module.
+    const dir = file.slice(0, file.lastIndexOf('/') + 1);
+    const resolve = (rel) => new URL(rel, 'http://x/' + dir).pathname.slice(1);
+    for (const m of src.matchAll(/(?:import|from)\s+['"](\.\.?\/[^'"]+\.js)['"]/g)) queue.push(resolve(m[1]));
+    for (const m of src.matchAll(/new URL\(['"](\.\.?\/[^'"]+\.js)['"]/g)) queue.push(resolve(m[1]));
   }
   assert.ok(visited.size >= 10, `modules inspectés : ${visited.size}`);
 });
 
 test('J1 — cache géométrique : opsView(Hotti-450) rapide (< 25 ms à chaud)', () => {
   const inst0 = buildInstance(HOTTI, DEFAULT_PARAMS, GROUPS4);
-  const res = solveUnified(inst0, { timeMs: 300, seed: 1 });
+  const res = solvePlan('a2', inst0, { timeMs: 300, seed: 1 }, null);   // comme l'application : plan marqué sol.solver = 'a2'
   const day = newDay({ dataset: HOTTI, params: DEFAULT_PARAMS, groups: GROUPS4, open: [...inst0.dayRuns], sol: res.sol, cost: res.cost, mode: 'sim' });
   const geo = dayGeo(day, HOTTI);
   // 1er appel warm + mesure sur 5 appels consécutifs
@@ -70,7 +70,7 @@ test('J1 — correctif waitPlan : coupure autorisée à la base quand loc ≠ BA
 
 test('J1 — validateSchedule étendu à inst.start (mi-journée ops.js)', () => {
   const inst0 = buildInstance(LECHABLE, DEFAULT_PARAMS, GROUPS4);
-  const res = solveUnified(inst0, { timeMs: 300, seed: 1 });
+  const res = solvePlan('a2', inst0, { timeMs: 300, seed: 1 }, null);   // comme l'application : plan marqué sol.solver = 'a2'
   const day = newDay({ dataset: LECHABLE, params: DEFAULT_PARAMS, groups: GROUPS4, open: [...inst0.dayRuns], sol: res.sol, cost: res.cost, mode: 'sim' });
   const geo = dayGeo(day, LECHABLE);
   let now = DEFAULT_PARAMS.dayStart;

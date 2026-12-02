@@ -5,10 +5,10 @@
 //     pénalités adaptatives mu rapides, multi-départs + ré-échantillonnage MAP-Elites)
 //   - VND granulaire stratifié appelé uniquement sur les meilleurs bassins / fins de départ (≤ 12 % du budget)
 //   - Conditional Gap-Push O(M) (CE-M1..M3) + ExactTimingSolver O(M²) (T1/T2/T4 plafonnés) + centrage ρ*_min
-import { BASE, decode, refuelParams, convoyParams, picnicParams, buildSchedule } from './model.js';
-import { mulberry32 } from './data.js';
-import { initialSolution, shapeSol, convoySeqs, cloneSol } from './solver.js';
-import { validateSchedule } from './validate.js';
+import { BASE, decode, refuelParams, convoyParams, picnicParams, buildSchedule } from '../../model.js';
+import { mulberry32 } from '../../data.js';
+import { initialSolution, shapeSol, convoySeqs, cloneSol } from '../../plan.js';
+import { validateSchedule } from '../../validate.js';
 import {
   evalTour, cloneTour, seqFromTour, tourFromSol,
   applyConditionalGapPush, repairConvoyTour, TAG_NORMAL, TAG_STOP, TAG_CARRY,

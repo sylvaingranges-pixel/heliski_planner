@@ -10,8 +10,8 @@
 // Stabilité : chaque modification du plan précédent coûte params.changePenalty (CHF) dans l'objectif ; un nouveau plan
 // n'est retenu que s'il fait gagner davantage.
 import { buildInstance, decode, buildSchedule, flightTime, refuelParams, picnicParams, BASE } from './model.js';
-import { shapeSol } from './solver.js';
-import { evalTour } from './direct.js';
+import { shapeSol } from './plan.js';
+import { evaluatePlan, copyPlanExtras, adaptPlanExtras } from './solvers/index.js';
 // Destination fermée en cours de vol (itinéraire retiré, vu depuis l'hélico) : le groupe à bord est replanifié depuis la
 // position actuelle de l'hélico (instantané « carry »), et la nouvelle destination est saisie d'office (redirectCarry).
 
@@ -59,13 +59,7 @@ export function planCopy(sol, G = sol.seq.length) {
   if (sol.common) out.common = sol.common.slice();
   if (sol.pkRun != null) { out.pkRun = sol.pkRun; out.pkPos = (sol.pkPos ?? []).slice(); }
   if (sol.pkGain != null) out.pkGain = sol.pkGain;
-  if (sol.tour) out.tour = {
-    g: Array.from(sol.tour.g), r: Array.from(sol.tour.r), ref: Array.from(sol.tour.ref),
-    ...(sol.tour.tag ? { tag: Array.from(sol.tour.tag) } : {}),
-    ...(sol.tour.shift ? { shift: Array.from(sol.tour.shift) } : {}),
-    ...(sol.tour.waitKind ? { waitKind: sol.tour.waitKind.slice() } : {}),
-  };
-  return out;
+  return copyPlanExtras(sol, out);                 // champs propres au solveur qui a produit le plan
 }
 
 /** Ajoute un événement (horodaté en minutes depuis minuit) ; effets de bord sur les réglages, mémorisés pour l'annulation. */
@@ -484,37 +478,13 @@ export function adaptPlan(sol, inst) {
   if (sol.pkRun != null) { out.pkRun = sol.pkRun; out.pkPos = (sol.pkPos ?? []).slice(); }
   if (out.pkRun >= 0 && !inst.open[out.pkRun] && !(st.picnic?.run >= 0)) out.pkRun = -1;   // itinéraire du pique-nique fermé
   shapeSol(inst, out);
-  // Double contrat { seq, tour } : filtrer les étapes déjà faites / fermées si aucun choc structurel (carry / stop / visit / forced)
-  const hasShock = (st.heli.carry ?? -1) >= 0 || !!st.heli.stop || st.groups.some(g => g.next >= 0 || !!g.visit);
-  if (sol.tour && !hasShock && !inst.params.sameRuns) {
-    const allowed = out.seq.map(q => new Set(q));
-    const seen = Array.from({ length: G }, () => new Set());
-    const gOut = [], rOut = [], refOut = [], tagOut = [];
-    for (let m = 0; m < sol.tour.g.length; m++) {
-      const g = sol.tour.g[m], r = sol.tour.r[m];
-      if (g < 0 || g >= G) continue;
-      const sg = st.groups[g];
-      if (sg.done || sg.noMore) continue;
-      if (r >= 0) {
-        if (!allowed[g].has(r) || seen[g].has(r)) continue;
-        seen[g].add(r);
-      } else if (out.seq[g].length === 0 && sg.loc === BASE) {
-        continue;
-      }
-      gOut.push(g); rOut.push(r); refOut.push(sol.tour.ref?.[m] ? 1 : 0); tagOut.push(0);
-    }
-    // Conserver tour seulement si 100 % des descentes restantes de out.seq y figurent
-    let complete = true;
-    for (let g = 0; g < G; g++) if (seen[g].size !== out.seq[g].length) { complete = false; break; }
-    if (complete && gOut.length > 0) out.tour = { g: gOut, r: rOut, ref: refOut, tag: tagOut };
-  }
-  return out;
+  return adaptPlanExtras(sol, inst, out);          // champs propres au solveur qui a produit le plan
 }
 
 /**
  * Vue complète à l'instant now : état, instance de la suite, plan adapté, décodage (rotations) et planning.
  * sol : plan à évaluer (par défaut le plan en cours) ; ref : plan de référence pour la stabilité (par défaut le plan en cours).
- * Arbitrage temps réel (< 0,1 ms) entre sol.tour et decode() : un retard en vol ne bloque jamais l'hélicoptère.
+ * Évaluation par le registre des solveurs (décodeur commun, ou celle du solveur qui a produit le plan).
  */
 export function opsView(day, dataset, now, { geo = null, sol = null } = {}) {
   geo ??= dayGeo(day, dataset);
@@ -524,11 +494,7 @@ export function opsView(day, dataset, now, { geo = null, sol = null } = {}) {
   const snap = { ...snap0, ref: cur.seq };
   inst.ref = cur.seq;
   const plan = sol ? adaptPlan(sol, inst) : cur;
-  let d = decode(inst, plan, true);
-  if (plan.tour) {
-    const dt = evalTour(inst, plan.tour, true, { pkRun: plan.pkRun ?? -1, seq: plan.seq });
-    if (dt.f < d.f - 1e-6) d = dt;
-  }
+  const d = evaluatePlan(inst, plan, true);
   const sch = buildSchedule(inst, d.lifts);
   const state = deriveState(day, geo, now);
   return { now, geo, snap, inst, plan, d, sch, state };

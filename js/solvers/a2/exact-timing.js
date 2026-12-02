@@ -4,8 +4,8 @@
 //      le théorème [S_min, S_max] pour le couplage picnic spread (CE-M3), et le support ops.js.
 //   2. computePropagatedSlack O(M²) : marge critique propagée exacte ρ*_min (effet domino aval, sans Monte Carlo)
 //      + centrage lexicographique gratuit à coût optimal fixé + audit déterministe 3 niveaux (+10/+20/+30%).
-import { BASE, refuelParams, picnicParams, buildSchedule } from './model.js';
-import { validateSchedule } from './validate.js';
+import { BASE, refuelParams, picnicParams, buildSchedule } from '../../model.js';
+import { validateSchedule } from '../../validate.js';
 import { evalTour, cloneTour, TAG_VISIT, TAG_STOP, TAG_CARRY } from './direct.js';
 
 const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());

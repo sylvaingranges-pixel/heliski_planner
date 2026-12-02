@@ -3,7 +3,7 @@
 //   - Archive CVT-MAP-Elites à 2 anneaux en O(1) (Anneau 1 : iso-budget + ré-échantillonnage ; Anneau 2 : replis sectoriels ≤ +35 %)
 //   - Distance métier D_métier paresseuse (≤ 60 runs finaux, < 0,1 ms) invariante aux jumeaux (< 0,3 km) et permutations symétriques
 //   - Filtrage Pareto intra-niche (0 % dominées) + Sélection Submodulaire (Facility Location) à double palier (Palier 1 + Palier 2)
-import { BASE, planProfile } from './model.js';
+import { BASE, planProfile } from '../../model.js';
 import { computePropagatedSlack, auditSkiMargin } from './exact-timing.js';
 
 /** Quadrant d'exposition (0:N, 1:E, 2:S, 3:W, 4:inconnu) à partir de la métadonnée HottiMap. */

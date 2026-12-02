@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { DEFAULT_GROUPS, DEFAULT_PARAMS } from '../js/data.js';
 import { buildInstance } from '../js/model.js';
-import { solveSA } from '../js/solver.js';
+import { solveSA } from '../js/solvers/sa/solver.js';
 
 const base = JSON.parse(readFileSync(new URL('../tests/fixtures/lechable-dataset.json', import.meta.url)));
 const groups = DEFAULT_GROUPS.map(g => ({ ...g, target: Math.round(g.packageM / g.days) }));

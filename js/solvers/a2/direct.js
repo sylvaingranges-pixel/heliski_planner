@@ -8,10 +8,30 @@
 //   shift[m]    : décalage volontaire (min >= 0) appliqué au début de l'étape m (ex: départ matinal, post-plein, Drop-Push)
 //   waitKind[m] : optionnel ('standby'|'loiter'|'parked'|'parkedPickup'|'viaBase') imposé par ExactTiming (pont CE-M4)
 import {
-  BASE, waitPlan, refuelParams, convoyParams, picnicParams, planChanges, planChangesFull, decode,
+  BASE, waitPlan, refuelParams, convoyParams, picnicParams, planChanges, decode,
   SHORTFALL_PENALTY, LATE_PENALTY, WAIT_PENALTY, CLOSED_PENALTY, REPEAT_PENALTY,
   FUEL_PENALTY, PICNIC_PENALTY, PICNIC_MISS_PENALTY, LEAD_PENALTY,
-} from './model.js';
+} from '../../model.js';
+
+/**
+ * Stabilité étendue (exploitation) : intègre les réordonnancements internes et normalise en mode convoi
+ * pour éviter l'inertie G× quand la liste commune change d'un itinéraire.
+ */
+export function planChangesFull(seq, ref, params = null) {
+  let n = planChanges(seq, ref);
+  let orderDiff = 0;
+  for (let g = 0; g < seq.length; g++) {
+    const a = seq[g], b = ref[g] ?? [];
+    const m = Math.min(a.length, b.length);
+    for (let k = 1; k < m; k++) if (a[k] !== b[k] && b.includes(a[k])) orderDiff += 0.25;
+  }
+  n += orderDiff;
+  if (params?.sameRuns && seq.length > 1) {
+    const active = seq.filter((q, g) => q.length > 0 || (ref[g]?.length ?? 0) > 0).length;
+    if (active > 1) n /= active;
+  }
+  return n;
+}
 
 export const TAG_NORMAL = 0;
 export const TAG_VISIT = 1;

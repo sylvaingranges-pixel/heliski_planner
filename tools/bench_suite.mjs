@@ -1,11 +1,12 @@
 // Banc de validation expérimentale (Jalon 0 — 23 instances stratifiées A–E, Desktop 3W & Tablette 1W ×4,
 // Monte Carlo U[-2, +6] min, non-domination Pareto, hypervolume 3D, AUC anytime).
-// Usage : node tools/bench_suite.mjs [--solver=legacy|a2] [--seeds=5] [--strata=A,B,C,D,E] [--profile=desktop|tablet] [--budget=2000]
+// Usage : node tools/bench_suite.mjs [--solver=sa|a2|…] [--seeds=5] [--strata=A,B,C,D,E] [--budget=2000]
+// Tout solveur du registre (js/solvers/index.js), avec la même orchestration que l'application (un cœur, comme une tablette).
 import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { DEFAULT_GROUPS, DEFAULT_PARAMS, mulberry32 } from '../js/data.js';
 import { buildInstance, decode, buildSchedule, planProfile, BASE } from '../js/model.js';
-import { solveSA, selectVariants } from '../js/solver.js';
+import { SOLVERS, DEFAULT_SOLVER, solvePlan, solveInline, solveOps, evaluatePlan } from '../js/solvers/index.js';
 import { validateSchedule } from '../js/validate.js';
 import { newDay, addEvent, opsView, dueTrigger, applyTrigger, dayGeo } from '../js/ops.js';
 import { generateDataset } from '../tests/synthetic.mjs';
@@ -58,7 +59,7 @@ export function buildMathCounterexample() {
 /** Construit un cas ops mi-journée réaliste à partir d'un plan du matin. */
 function buildOpsCase(dataset, params, groups, { until = 10 * 60 + 30, perturb = 'standard', changePenalty = 120 } = {}) {
   const inst0 = buildInstance(dataset, params, groups);
-  const res0 = solveSA(inst0, { seed: 1, timeMs: 300, restarts: 2 });
+  const res0 = solvePlan(DEFAULT_SOLVER, inst0, { seed: 1, timeMs: 300 }, null);   // plan du matin
   const d0 = decode(inst0, res0.sol, true);
   const day = newDay({ dataset, params: { ...params, changePenalty }, groups, open: [...inst0.dayRuns], sol: res0.sol, cost: d0.cost, mode: 'sim' });
   const geo = dayGeo(day, dataset);
@@ -204,20 +205,14 @@ async function main() {
     const [k, v] = a.replace(/^--/, '').split('=');
     return [k, v ?? 'true'];
   }));
-  const solverMode = args.solver ?? 'legacy';
+  const solverMode = args.solver === 'legacy' ? 'sa' : (args.solver ?? DEFAULT_SOLVER);
+  if (!SOLVERS.some(x => x.id === solverMode)) { console.error(`Solveur inconnu : ${solverMode} (${SOLVERS.map(x => x.id).join(', ')})`); process.exit(1); }
   const seeds = +(args.seeds ?? 3);
   const strata = new Set((args.strata ?? 'A,B,C,D,E').split(','));
-  const profile = args.profile ?? 'desktop';
-  const baseBudget = +(args.budget ?? (profile === 'tablet' ? 500 : 2000));
-
-  let solveUnifiedFn = null;
-  if (solverMode === 'a2') {
-    const mod = await import('../js/alns.js');
-    solveUnifiedFn = mod.solveUnified;
-  }
+  const baseBudget = +(args.budget ?? 2000);
 
   const suite = buildBenchmarkSuite().filter(s => strata.has(s.strate));
-  console.log(`\n=== Banc Heliski Planner (${suite.length} instances · solver=${solverMode} · profile=${profile} · budget=${baseBudget}ms · seeds=${seeds}) ===\n`);
+  console.log(`\n=== Banc Heliski Planner (${suite.length} instances · solver=${solverMode} · budget=${baseBudget}ms · seeds=${seeds}) ===\n`);
   console.log('ID | Strate | Instance                              | Feas   | Med Cost  | Min Cost  | Spread | Time(ms) | MC%');
   console.log('---|--------|---------------------------------------|--------|-----------|-----------|--------|----------|----');
 
@@ -230,17 +225,15 @@ async function main() {
 
     for (let s = 1; s <= seeds; s++) {
       const t0 = performance.now();
-      let sol, lifts, d, ok;
-      if (solverMode === 'legacy') {
-        const res = solveSA(inst, { timeMs: budget, restarts: sc.ops ? 2 : 3, seed: s, ...(init ? { init } : {}), archive: sc.ops ? undefined : { size: 10, minDist: 0.05, tol: 100, tolRel: 0.03 } });
-        sol = res.sol;
-        d = decode(inst, sol, true);
+      let lifts, d, ok;
+      if (sc.ops) {
+        const res = solveOps(solverMode, inst, { timeMs: budget, seed: s, nW: 1, ...(init ? { init } : {}) });
+        d = evaluatePlan(inst, res.sol, true);
         lifts = d.lifts;
       } else {
-        const res = solveUnifiedFn(inst, { timeMs: budget, seed: s, ...(init ? { init } : {}), ops: !!sc.ops, nW: profile === 'tablet' ? 1 : 3 });
-        sol = res.sol;
-        lifts = res.lifts;
-        d = { cost: res.cost, f: res.f, feasible: res.feasible };
+        const { best } = await solveInline(solverMode, inst, { seconds: budget / 1000, effort: budget >= 8000 ? 'max' : budget >= 4000 ? 'medium' : 'fast', seedOffset: s - 1 });
+        lifts = best.lifts;
+        d = { cost: best.cost, f: best.f, feasible: best.feasible };
       }
       msSum += performance.now() - t0;
       const sch = buildSchedule(inst, lifts);

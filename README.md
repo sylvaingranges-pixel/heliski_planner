@@ -12,7 +12,9 @@ le solveur) a été retirée. La branche `main` reste le banc d'essai des solveu
   *Recuit simulé (actuel)*, décrit ci-dessous, et *A2 unifié* (branche `feat/solver-a2-unified` : représentation directe
   de la tournée, ALNS + VND, recalage exact des horaires, archive CVT-MAP-Elites, variantes Pareto + replis sectoriels).
   Le choix est mémorisé et vaut aussi pour la ré-optimisation de l'exploitation ; chaque calcul est étiqueté du nom du
-  solveur dans l'onglet *Comparaison*. Ajouter un solveur : `js/solvers.js` (registre) et `js/solver.worker.js`.
+  solveur dans l'onglet *Comparaison*. Chaque solveur vit dans son dossier `js/solvers/<id>/`, derrière le registre
+  `js/solvers/index.js` : l'application, l'exploitation et le simulateur n'en connaissent aucun en particulier. Ajouter,
+  comparer (`node tools/bench_suite.mjs --solver=<id>`) ou supprimer un solveur : `js/solvers/README.md`.
 - **Résolution** (recuit) : l'heuristique (recuit simulé + décodeur événementiel, en parallèle sur plusieurs cœurs),
   avec trois niveaux d'effort : **Rapide (~2 s)**, **Moyen (~4 s)**, **Max (~8 s)**, durées tenues aussi sur une tablette
   lente (le calcul suit l'horloge : un appareil plus lent fait moins d'évaluations, pas plus long). Recherche en phases,
@@ -59,7 +61,7 @@ le solveur) a été retirée. La branche `main` reste le banc d'essai des solveu
   - **Skier les mêmes itinéraires les uns après les autres** : tous les groupes skient la même liste d'itinéraires, dans
     le même ordre ; un groupe à l'objectif plus élevé en skie un ou plusieurs de plus, en fin de liste. Le recuit
     travaille alors sur la liste commune (`sol.common`) ; chaque groupe skie le début de la liste qu'il lui faut pour
-    son objectif (`convoySeqs` dans `js/solver.js`). L'ordre de passage des groupes sur chaque itinéraire reste libre.
+    son objectif (`convoySeqs` dans `js/plan.js`). L'ordre de passage des groupes sur chaque itinéraire reste libre.
     Les groupes se suivent de quelques minutes : *Une descente = un seul groupe à la fois* est alors sans effet (grisé) —
     avec un seul hélico, deux déposes au même sommet sont de toute façon séparées d'au moins une rotation (≥ 12 min).
   - **Toujours le même groupe en premier sur un nouvel itinéraire** (avec la précédente), groupe au choix (typiquement
@@ -234,7 +236,12 @@ Les paramètres *Attente client (CHF/min)* et *Attente max au fond (min)* permet
 | `js/terrain.js` | géoréférencement : km locaux ↔ lat/lon (base = origine) |
 | `js/data.js` | paramètres par défaut, générateur pseudo-aléatoire |
 | `js/model.js` | instance, matrice des temps de vol, décodeur à un hélico (séquences → planning, y compris depuis un état de mi-journée : position GPS, passage base, descente imposée, stabilité), coût |
-| `js/solver.js` | recuit simulé (pénalités adaptatives, mouvements qui gardent l'objectif de dénivelé, départ de secours) + descente locale, archive d'élite et sélection des variantes |
+| `js/plan.js` | planning commun à tous les solveurs : mise en conformité avec les contraintes entre groupes (`shapeSol`), solution initiale |
+| `js/variants.js` | sélection des variantes par défaut (max-min) |
+| `js/solvers/index.js` | registre des solveurs : seul point d'entrée vers eux pour l'application, l'exploitation et le worker (contrat : `js/solvers/README.md`) |
+| `js/solvers/sa/` | recuit simulé (pénalités adaptatives, mouvements qui gardent l'objectif de dénivelé, départ de secours) + descente locale, archive d'élite, orchestration en phases |
+| `js/solvers/a2/` | A2 unifié : tournée directe, ALNS + VND, ExactTiming, CVT-MAP-Elites, variantes Pareto + replis sectoriels |
+| `js/solver.worker.js`, `js/worker-pool.js` | worker générique (planification / exploitation, solveur choisi) et pool de workers persistants |
 | `js/validate.js` | vérificateur indépendant des contraintes |
 | `js/ops.js` | exploitation : journal des événements → état réel → instance « reste de la journée », adaptation du plan, déductions GPS, simulation (l'hélico suit le plan) |
 | `js/ops-ui.js` | onglet *Exploitation* (tablette du pilote) : horloge, GPS, recalcul en arrière-plan, carte, programme, fenêtres tactiles |

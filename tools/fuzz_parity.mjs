@@ -4,10 +4,11 @@
 import { readFileSync } from 'node:fs';
 import { DEFAULT_GROUPS, DEFAULT_PARAMS, mulberry32 } from '../js/data.js';
 import { buildInstance, decode, buildSchedule, BASE } from '../js/model.js';
-import { initialSolution, mutate, shapeSol } from '../js/solver.js';
+import { mutate } from '../js/solvers/sa/solver.js';
+import { initialSolution, shapeSol } from '../js/plan.js';
 import { validateSchedule } from '../js/validate.js';
-import { extractTourFromLifts, evalTour, applyConditionalGapPush, repairConvoyTour, cloneTour } from '../js/direct.js';
-import { solveExactTiming, computePropagatedSlack } from '../js/exact-timing.js';
+import { extractTourFromLifts, evalTour, applyConditionalGapPush, repairConvoyTour, cloneTour } from '../js/solvers/a2/direct.js';
+import { solveExactTiming, computePropagatedSlack } from '../js/solvers/a2/exact-timing.js';
 import { newDay, opsView, dueTrigger, applyTrigger, addEvent, dayGeo } from '../js/ops.js';
 
 const LECHABLE = JSON.parse(readFileSync(new URL('../tests/fixtures/lechable-dataset.json', import.meta.url), 'utf8'));
